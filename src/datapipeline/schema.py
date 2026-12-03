@@ -31,7 +31,7 @@ AD_FIELDS = (
 )
 
 # The fields a later sighting compares with the ad it updates.
-TRACKED_FIELDS = AD_FIELDS[3:]
+TRACKED_FIELDS = AD_FIELDS[2:]
 
 
 def ad_id(source: str, source_id: str) -> str:

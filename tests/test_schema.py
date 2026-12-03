@@ -89,6 +89,13 @@ def test_changed_fields_keep_the_old_values(result):
     assert changed_fields(old, new) == {"title": "Data Engineer (m/w/d)", "salary_max": 70000.0}
 
 
+def test_a_new_country_is_noted_with_the_old_one(result):
+    # Germany and Austria both quote pay in EUR. Only the country moves.
+    old = ad_from_adzuna(result, "de", "it-jobs")
+    new = ad_from_adzuna(result, "at", "it-jobs")
+    assert changed_fields(old, new) == {"country": "de"}
+
+
 def test_nothing_changed_gives_nothing(result):
     ad = ad_from_adzuna(result, "de", "it-jobs")
     assert changed_fields(ad, dict(ad)) == {}
