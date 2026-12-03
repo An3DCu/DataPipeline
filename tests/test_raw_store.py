@@ -113,3 +113,20 @@ def test_a_call_never_stores_the_key(store):
     with pytest.raises(ValueError, match="never hold the Adzuna id or key"):
         store.record_call("r0001", {**REQUEST, "app_key": "made-up"}, 200, FIRST)
     assert store.calls.count_documents({}) == 0
+
+
+def test_a_robots_fetch_keeps_its_site_run_body_and_hash(store):
+    body = b"User-agent: *\nDisallow:\n"
+    robots_id = store.save_robots(
+        "r0002", "https://www.example.com", "https://www.example.com/robots.txt", 200, body, FIRST
+    )
+    saved = store.robots.find_one({"_id": robots_id}, {"_id": False})
+    assert saved == {
+        "site": "https://www.example.com",
+        "run": "r0002",
+        "url": "https://www.example.com/robots.txt",
+        "status": 200,
+        "body": "User-agent: *\nDisallow:\n",
+        "sha256": page_sha256(body),
+        "fetched_at": FIRST,
+    }

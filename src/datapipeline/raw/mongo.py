@@ -1,6 +1,7 @@
 """The raw store in MongoDB.
 
-The collections are raw.runs, raw.pages, raw.ads and raw.calls. The prefix can change.
+The collections are raw.runs, raw.pages, raw.ads, raw.calls and raw.robots.
+The prefix can change.
 The store tests use collections of their own that way.
 """
 
@@ -41,6 +42,7 @@ class RawStore:
         self.pages = db[f"{prefix}.pages"]
         self.ads = db[f"{prefix}.ads"]
         self.calls = db[f"{prefix}.calls"]
+        self.robots = db[f"{prefix}.robots"]
 
     def ensure_indexes(self) -> None:
         self.runs.create_index([("number", DESCENDING)], unique=True)
@@ -48,6 +50,7 @@ class RawStore:
         self.ads.create_index([("country", ASCENDING), ("category", ASCENDING)])
         self.ads.create_index([("last_seen", ASCENDING)])
         self.calls.create_index([("at", ASCENDING)])
+        self.robots.create_index([("site", ASCENDING), ("fetched_at", DESCENDING)])
 
     def record_call(
         self, run_id: str, request: dict[str, Any], status: int | None, at: datetime
@@ -56,6 +59,29 @@ class RawStore:
         if KEY_NAMES & request.keys():
             raise ValueError("A call's request must never hold the Adzuna id or key.")
         self.calls.insert_one({"run": run_id, "request": dict(request), "status": status, "at": at})
+
+    def save_robots(
+        self,
+        run_id: str,
+        site: str,
+        url: str,
+        status: int | None,
+        body: bytes,
+        at: datetime,
+    ) -> Any:
+        """Keeps one fetch of a site's robots.txt with the hash of the bytes received."""
+        result = self.robots.insert_one(
+            {
+                "site": site,
+                "run": run_id,
+                "url": url,
+                "status": status,
+                "body": body.decode("utf-8", errors="replace"),
+                "sha256": page_sha256(body),
+                "fetched_at": at,
+            }
+        )
+        return result.inserted_id
 
     def calls_used(self, at: datetime) -> int:
         """The calls sent in the UTC month that holds `at`."""

@@ -68,9 +68,9 @@ def store():
     """
     db = connect(mongo_settings(load_settings()))
     store = RawStore(db, prefix="test.raw")
-    for collection in (store.runs, store.pages, store.ads, store.calls):
+    for collection in (store.runs, store.pages, store.ads, store.calls, store.robots):
         collection.drop()
     store.ensure_indexes()
     yield store
-    for collection in (store.runs, store.pages, store.ads, store.calls):
+    for collection in (store.runs, store.pages, store.ads, store.calls, store.robots):
         collection.drop()
