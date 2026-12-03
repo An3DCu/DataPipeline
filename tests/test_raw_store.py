@@ -1,0 +1,106 @@
+"""The raw store against the Compose MongoDB. `uv run pytest -m stores` runs them.
+
+These tests work in test.raw.* collections and drop them afterwards.
+"""
+
+from datetime import UTC, datetime
+
+import pytest
+
+from conftest import adzuna_page, adzuna_result
+from datapipeline.config import load_settings, mongo_settings
+from datapipeline.raw.mongo import RawStore, connect
+from datapipeline.runs import COMPLETE, PARTIAL, RUNNING
+from datapipeline.trail import page_sha256
+
+pytestmark = pytest.mark.stores
+
+FIRST = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
+SECOND = datetime(2026, 12, 15, 8, 0, tzinfo=UTC)
+REQUEST = {"country": "de", "category": "it-jobs", "page": 1}
+
+
+@pytest.fixture
+def store():
+    db = connect(mongo_settings(load_settings()))
+    store = RawStore(db, prefix="test.raw")
+    for collection in (store.runs, store.pages, store.ads):
+        collection.drop()
+    store.ensure_indexes()
+    yield store
+    for collection in (store.runs, store.pages, store.ads):
+        collection.drop()
+
+
+def test_runs_count_up_and_keep_their_state(store):
+    first = store.start_run(FIRST)
+    second = store.start_run(SECOND)
+    assert (first, second) == ("r0001", "r0002")
+    assert store.runs.find_one({"_id": first})["state"] == RUNNING
+    store.finish_run(
+        first, PARTIAL, SECOND, stopped_at={"country": "fr", "category": "it-jobs", "page": 3}
+    )
+    run = store.runs.find_one({"_id": first})
+    assert run["state"] == PARTIAL
+    assert run["stopped_at"]["country"] == "fr"
+
+
+def test_a_run_state_must_be_known(store):
+    run = store.start_run(FIRST)
+    with pytest.raises(ValueError):
+        store.finish_run(run, "done", FIRST)
+
+
+def test_a_page_keeps_the_hash_of_the_bytes_received(store):
+    run = store.start_run(FIRST)
+    body = adzuna_page([adzuna_result()])
+    page_id, sha, parsed = store.save_page(run, REQUEST, body, FIRST)
+    saved = store.pages.find_one({"_id": page_id})
+    assert sha == page_sha256(body)
+    assert saved["sha256"] == sha
+    assert saved["ad_count"] == 1
+    assert saved["body"]["results"][0]["adref"] == "made-up-adref"
+    assert saved["request"] == REQUEST
+
+
+def test_an_ad_seen_again_gets_a_sighting_with_its_old_values(store):
+    run1 = store.start_run(FIRST)
+    body1 = adzuna_page([adzuna_result()])
+    page1, sha1, parsed1 = store.save_page(run1, REQUEST, body1, FIRST)
+    assert store.record_ads(run1, page1, sha1, REQUEST, parsed1["results"], FIRST) == {
+        "new": 1,
+        "seen_again": 0,
+    }
+    store.finish_run(run1, COMPLETE, FIRST)
+
+    run2 = store.start_run(SECOND)
+    body2 = adzuna_page([adzuna_result(title="Senior Data Engineer", salary_max=80000)])
+    page2, sha2, parsed2 = store.save_page(run2, REQUEST, body2, SECOND)
+    assert store.record_ads(run2, page2, sha2, REQUEST, parsed2["results"], SECOND) == {
+        "new": 0,
+        "seen_again": 1,
+    }
+
+    ad = store.ads.find_one({"_id": "adzuna:4000000001"})
+    assert ad["title"] == "Senior Data Engineer"
+    assert ad["salary_max"] == 80000.0
+    assert (ad["first_seen"], ad["last_seen"], ad["times_seen"]) == ("r0001", "r0002", 2)
+    first, second = ad["trail"]["sightings"]
+    assert (first["run"], first["raw_page"], first["page_sha256"]) == ("r0001", page1, sha1)
+    assert first["changed"] == {}
+    assert (second["run"], second["raw_page"], second["page_sha256"]) == ("r0002", page2, sha2)
+    assert second["changed"] == {"title": "Data Engineer (m/w/d)", "salary_max": 70000.0}
+    assert ad["trail"]["steps"] == []
+    assert ad["trail"]["merged_from"] == []
+
+
+def test_an_unchanged_ad_seen_again_notes_no_changes(store):
+    run1 = store.start_run(FIRST)
+    page1, sha1, parsed1 = store.save_page(run1, REQUEST, adzuna_page([adzuna_result()]), FIRST)
+    store.record_ads(run1, page1, sha1, REQUEST, parsed1["results"], FIRST)
+    run2 = store.start_run(SECOND)
+    page2, sha2, parsed2 = store.save_page(run2, REQUEST, adzuna_page([adzuna_result()]), SECOND)
+    store.record_ads(run2, page2, sha2, REQUEST, parsed2["results"], SECOND)
+    ad = store.ads.find_one({"_id": "adzuna:4000000001"})
+    assert ad["trail"]["sightings"][1]["changed"] == {}
+    assert store.ads.count_documents({}) == 1

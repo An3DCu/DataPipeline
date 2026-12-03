@@ -1,0 +1,54 @@
+"""Hand-built Adzuna results and pages. Nothing here came from Adzuna."""
+
+import json
+
+import pytest
+
+
+def adzuna_result(**changes):
+    """One result in the shape Adzuna's search answers with."""
+    result = {
+        "__CLASS__": "Adzuna::API::Response::Job",
+        "id": "4000000001",
+        "title": "Data Engineer (m/w/d)",
+        "company": {"__CLASS__": "Adzuna::API::Response::Company", "display_name": "Beispiel GmbH"},
+        "location": {
+            "__CLASS__": "Adzuna::API::Response::Location",
+            "display_name": "Berlin, Deutschland",
+            "area": ["Deutschland", "Berlin"],
+        },
+        "latitude": 52.52,
+        "longitude": 13.405,
+        "description": "Wir suchen eine Data Engineer...",
+        "salary_min": 55000,
+        "salary_max": 70000,
+        "salary_is_predicted": "1",
+        "contract_time": "full_time",
+        "contract_type": "permanent",
+        "created": "2026-11-28T09:12:00Z",
+        "redirect_url": "https://www.adzuna.de/details/4000000001",
+        "adref": "made-up-adref",
+        "category": {
+            "__CLASS__": "Adzuna::API::Response::Category",
+            "tag": "it-jobs",
+            "label": "IT-Stellen",
+        },
+    }
+    result.update(changes)
+    return result
+
+
+def adzuna_page(results):
+    """A whole page as bytes. That's how a page arrives over the wire."""
+    body = {
+        "__CLASS__": "Adzuna::API::Response::JobSearchResults",
+        "count": len(results),
+        "mean": 60000,
+        "results": results,
+    }
+    return json.dumps(body).encode("utf-8")
+
+
+@pytest.fixture
+def result():
+    return adzuna_result()
