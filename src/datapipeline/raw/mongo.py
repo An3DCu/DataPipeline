@@ -1,0 +1,136 @@
+"""The raw store in MongoDB.
+
+The collections are raw.runs, raw.pages and raw.ads. The prefix can change.
+The store tests use collections of their own that way.
+"""
+
+import json
+from datetime import datetime
+from typing import Any
+
+from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo.database import Database
+
+from datapipeline.config import MongoSettings
+from datapipeline.runs import RUNNING, STATES, next_run_id
+from datapipeline.schema import ad_from_adzuna, ad_id, changed_fields
+from datapipeline.trail import new_trail, page_sha256, sighting
+
+
+def connect(settings: MongoSettings) -> Database:
+    """Opens the pipeline's database with the app account."""
+    client = MongoClient(
+        host=settings.host,
+        port=settings.port,
+        username=settings.user,
+        password=settings.password,
+        authSource=settings.database,
+        tz_aware=True,
+        serverSelectionTimeoutMS=3000,
+    )
+    return client[settings.database]
+
+
+class RawStore:
+    def __init__(self, db: Database, prefix: str = "raw") -> None:
+        self.runs = db[f"{prefix}.runs"]
+        self.pages = db[f"{prefix}.pages"]
+        self.ads = db[f"{prefix}.ads"]
+
+    def ensure_indexes(self) -> None:
+        self.runs.create_index([("number", DESCENDING)], unique=True)
+        self.pages.create_index([("run", ASCENDING)])
+        self.ads.create_index([("country", ASCENDING), ("category", ASCENDING)])
+        self.ads.create_index([("last_seen", ASCENDING)])
+
+    def start_run(self, at: datetime) -> str:
+        """Adds a run in the running state and returns its id."""
+        last = self.runs.find_one(sort=[("number", DESCENDING)])
+        run_id = next_run_id(last["_id"] if last else None)
+        self.runs.insert_one(
+            {
+                "_id": run_id,
+                "number": int(run_id[1:]),
+                "state": RUNNING,
+                "started_at": at,
+                "finished_at": None,
+                "stopped_at": None,
+            }
+        )
+        return run_id
+
+    def finish_run(
+        self, run_id: str, state: str, at: datetime, stopped_at: dict[str, Any] | None = None
+    ) -> None:
+        """Sets the run's final state. A partial run keeps the request it stopped at."""
+        if state not in STATES:
+            raise ValueError(f"{state!r} isn't a run state.")
+        self.runs.update_one(
+            {"_id": run_id},
+            {"$set": {"state": state, "finished_at": at, "stopped_at": stopped_at}},
+        )
+
+    def save_page(
+        self, run_id: str, request: dict[str, Any], body: bytes, at: datetime
+    ) -> tuple[Any, str, dict[str, Any]]:
+        """Keeps one page as parsed JSON with the hash of the bytes received."""
+        parsed = json.loads(body)
+        sha = page_sha256(body)
+        result = self.pages.insert_one(
+            {
+                "run": run_id,
+                "request": dict(request),
+                "fetched_at": at,
+                "sha256": sha,
+                "ad_count": len(parsed.get("results", [])),
+                "body": parsed,
+            }
+        )
+        return result.inserted_id, sha, parsed
+
+    def record_ads(
+        self,
+        run_id: str,
+        page_id: Any,
+        sha: str,
+        request: dict[str, Any],
+        results: list[dict[str, Any]],
+        at: datetime,
+    ) -> dict[str, int]:
+        """Adds each new ad on a page. An ad already stored gets a sighting instead.
+
+        An ad seen again takes the newest values. Its sighting lists the old value of
+        every field that changed.
+        """
+        counts = {"new": 0, "seen_again": 0}
+        for result in results:
+            fields = ad_from_adzuna(result, request["country"], request["category"])
+            key = ad_id(fields["source"], fields["source_id"])
+            existing = self.ads.find_one({"_id": key})
+            if existing is None:
+                first = sighting(run_id, page_id, sha, request, at)
+                self.ads.insert_one(
+                    {
+                        "_id": key,
+                        **fields,
+                        "first_seen": run_id,
+                        "last_seen": run_id,
+                        "times_seen": 1,
+                        "trail": new_trail(first),
+                    }
+                )
+                counts["new"] += 1
+                continue
+            changed = changed_fields(existing, fields)
+            self.ads.update_one(
+                {"_id": key},
+                {
+                    "$set": {**fields, "last_seen": run_id},
+                    "$inc": {"times_seen": 1},
+                    "$push": {
+                        "trail.sightings": sighting(run_id, page_id, sha, request, at, changed)
+                    },
+                },
+            )
+            counts["seen_again"] += 1
+        return counts
