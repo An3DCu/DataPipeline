@@ -3,10 +3,12 @@
 import pytest
 
 from datapipeline.config import (
+    BadSetting,
     MissingSetting,
     find_env_file,
     load_settings,
     mongo_settings,
+    monthly_call_limit,
     read_env_file,
 )
 
@@ -71,3 +73,24 @@ def test_the_password_never_shows_in_the_printed_settings():
     settings = mongo_settings({"MONGO_APP_PASSWORD": "secret-value"})
     assert "secret-value" not in repr(settings)
     assert "secret-value" not in str(settings)
+
+
+def test_the_monthly_limit_reads_a_whole_number():
+    assert monthly_call_limit({"ADZUNA_MONTHLY_CALLS": "1500"}) == 1500
+    assert monthly_call_limit({"ADZUNA_MONTHLY_CALLS": " 1500 "}) == 1500
+
+
+@pytest.mark.parametrize(
+    "values", [{}, {"ADZUNA_MONTHLY_CALLS": ""}, {"ADZUNA_MONTHLY_CALLS": " "}]
+)
+def test_a_missing_monthly_limit_says_where_to_put_it(values):
+    with pytest.raises(
+        MissingSetting, match=r"ADZUNA_MONTHLY_CALLS is empty\. Copy \.env\.example"
+    ):
+        monthly_call_limit(values)
+
+
+@pytest.mark.parametrize("raw", ["abc", "0", "-5", "1.5", "1,500", "\uff11\uff15"])
+def test_a_monthly_limit_that_is_not_a_whole_number_above_zero_is_refused(raw):
+    with pytest.raises(BadSetting, match="must be a whole number above 0"):
+        monthly_call_limit({"ADZUNA_MONTHLY_CALLS": raw})

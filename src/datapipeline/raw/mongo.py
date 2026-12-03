@@ -1,6 +1,6 @@
 """The raw store in MongoDB.
 
-The collections are raw.runs, raw.pages and raw.ads. The prefix can change.
+The collections are raw.runs, raw.pages, raw.ads and raw.calls. The prefix can change.
 The store tests use collections of their own that way.
 """
 
@@ -11,10 +11,14 @@ from typing import Any
 from pymongo import ASCENDING, DESCENDING, MongoClient
 from pymongo.database import Database
 
+from datapipeline.budget import month_start, next_month_start
 from datapipeline.config import MongoSettings
 from datapipeline.runs import RUNNING, STATES, next_run_id
 from datapipeline.schema import ad_from_adzuna, ad_id, changed_fields
 from datapipeline.trail import new_trail, page_sha256, sighting
+
+# The query parameters that carry the account's id and key.
+KEY_NAMES = {"app_id", "app_key"}
 
 
 def connect(settings: MongoSettings) -> Database:
@@ -36,12 +40,27 @@ class RawStore:
         self.runs = db[f"{prefix}.runs"]
         self.pages = db[f"{prefix}.pages"]
         self.ads = db[f"{prefix}.ads"]
+        self.calls = db[f"{prefix}.calls"]
 
     def ensure_indexes(self) -> None:
         self.runs.create_index([("number", DESCENDING)], unique=True)
         self.pages.create_index([("run", ASCENDING)])
         self.ads.create_index([("country", ASCENDING), ("category", ASCENDING)])
         self.ads.create_index([("last_seen", ASCENDING)])
+        self.calls.create_index([("at", ASCENDING)])
+
+    def record_call(
+        self, run_id: str, request: dict[str, Any], status: int | None, at: datetime
+    ) -> None:
+        """Counts one request sent to Adzuna. `status` is None when no answer came back."""
+        if KEY_NAMES & request.keys():
+            raise ValueError("A call's request must never hold the Adzuna id or key.")
+        self.calls.insert_one({"run": run_id, "request": dict(request), "status": status, "at": at})
+
+    def calls_used(self, at: datetime) -> int:
+        """The calls sent in the UTC month that holds `at`."""
+        window = {"$gte": month_start(at), "$lt": next_month_start(at)}
+        return self.calls.count_documents({"at": window})
 
     def start_run(self, at: datetime) -> str:
         """Adds a run in the running state and returns its id."""

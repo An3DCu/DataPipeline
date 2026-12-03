@@ -3,7 +3,7 @@
 These tests work in test.raw.* collections and drop them afterwards.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -24,11 +24,11 @@ REQUEST = {"country": "de", "category": "it-jobs", "page": 1}
 def store():
     db = connect(mongo_settings(load_settings()))
     store = RawStore(db, prefix="test.raw")
-    for collection in (store.runs, store.pages, store.ads):
+    for collection in (store.runs, store.pages, store.ads, store.calls):
         collection.drop()
     store.ensure_indexes()
     yield store
-    for collection in (store.runs, store.pages, store.ads):
+    for collection in (store.runs, store.pages, store.ads, store.calls):
         collection.drop()
 
 
@@ -104,3 +104,26 @@ def test_an_unchanged_ad_seen_again_notes_no_changes(store):
     ad = store.ads.find_one({"_id": "adzuna:4000000001"})
     assert ad["trail"]["sightings"][1]["changed"] == {}
     assert store.ads.count_documents({}) == 1
+
+
+def test_calls_count_in_their_own_utc_month(store):
+    new_year = datetime(2027, 1, 1, tzinfo=UTC)
+    store.record_call("r0001", REQUEST, 200, datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC))
+    store.record_call("r0001", REQUEST, 429, new_year - timedelta(minutes=30))
+    store.record_call("r0002", REQUEST, None, new_year)
+    assert store.calls_used(datetime(2026, 12, 15, tzinfo=UTC)) == 2
+    assert store.calls_used(datetime(2027, 1, 10, tzinfo=UTC)) == 1
+    assert store.calls_used(datetime(2027, 2, 1, tzinfo=UTC)) == 0
+
+
+def test_a_call_keeps_its_run_request_status_and_time(store):
+    at = datetime(2026, 12, 3, 10, 14, 2, tzinfo=UTC)
+    store.record_call("r0002", REQUEST, None, at)
+    call = store.calls.find_one({}, {"_id": False})
+    assert call == {"run": "r0002", "request": REQUEST, "status": None, "at": at}
+
+
+def test_a_call_never_stores_the_key(store):
+    with pytest.raises(ValueError, match="never hold the Adzuna id or key"):
+        store.record_call("r0001", {**REQUEST, "app_key": "made-up"}, 200, FIRST)
+    assert store.calls.count_documents({}) == 0
