@@ -11,6 +11,7 @@ from datapipeline.collect import Collector
 from datapipeline.config import (
     BadSetting,
     MissingSetting,
+    MongoSettings,
     adzuna_keys,
     load_settings,
     mongo_settings,
@@ -18,9 +19,10 @@ from datapipeline.config import (
 )
 from datapipeline.raw.mongo import RawStore, connect
 from datapipeline.runs import COMPLETE
+from datapipeline.scrape import Scraper
 from datapipeline.sources.adzuna import AdzunaClient
 
-STAGES = ("collect",)
+STAGES = ("collect", "scrape")
 
 # The code MongoDB answers with when a password is wrong.
 AUTHENTICATION_FAILED = 18
@@ -41,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return 0
+    if args.stage == "scrape":
+        return scrape(load_settings())
     return collect(load_settings())
 
 
@@ -53,6 +57,31 @@ def collect(values: dict[str, str]) -> int:
     except (MissingSetting, BadSetting) as problem:
         print(problem, file=sys.stderr)
         return 1
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    out = functools.partial(print, flush=True)
+    state = Collector(store, AdzunaClient(keys), limit, out=out).run()
+    return 0 if state == COMPLETE else 1
+
+
+def scrape(values: dict[str, str]) -> int:
+    """`run scrape`. MongoDB is checked before the site is reached."""
+    try:
+        mongo = mongo_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    out = functools.partial(print, flush=True)
+    state = Scraper(store, out=out).run()
+    return 0 if state == COMPLETE else 1
+
+
+def open_store(mongo: MongoSettings) -> RawStore | None:
+    """The raw store once MongoDB answers. None after saying why it can't be reached."""
     db = connect(mongo)
     try:
         db.command("ping")
@@ -62,7 +91,7 @@ def collect(values: dict[str, str]) -> int:
             "Start it with docker compose up -d.",
             file=sys.stderr,
         )
-        return 1
+        return None
     except OperationFailure as problem:
         if problem.code != AUTHENTICATION_FAILED:
             raise
@@ -70,9 +99,7 @@ def collect(values: dict[str, str]) -> int:
             "MongoDB turned the app account down. Check MONGO_APP_PASSWORD in .env.",
             file=sys.stderr,
         )
-        return 1
+        return None
     store = RawStore(db)
     store.ensure_indexes()
-    out = functools.partial(print, flush=True)
-    state = Collector(store, AdzunaClient(keys), limit, out=out).run()
-    return 0 if state == COMPLETE else 1
+    return store
