@@ -8,8 +8,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from conftest import adzuna_page, adzuna_result
-from datapipeline.config import load_settings, mongo_settings
-from datapipeline.raw.mongo import RawStore, connect
 from datapipeline.runs import COMPLETE, PARTIAL, RUNNING
 from datapipeline.trail import page_sha256
 
@@ -18,18 +16,6 @@ pytestmark = pytest.mark.stores
 FIRST = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
 SECOND = datetime(2026, 12, 15, 8, 0, tzinfo=UTC)
 REQUEST = {"country": "de", "category": "it-jobs", "page": 1}
-
-
-@pytest.fixture
-def store():
-    db = connect(mongo_settings(load_settings()))
-    store = RawStore(db, prefix="test.raw")
-    for collection in (store.runs, store.pages, store.ads, store.calls):
-        collection.drop()
-    store.ensure_indexes()
-    yield store
-    for collection in (store.runs, store.pages, store.ads, store.calls):
-        collection.drop()
 
 
 def test_runs_count_up_and_keep_their_state(store):

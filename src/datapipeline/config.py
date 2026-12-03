@@ -17,6 +17,42 @@ CURRENCIES = {
 }
 COUNTRIES = tuple(CURRENCIES)
 
+# Every country has the same 30 category tags. These three cut across the others.
+SKIPPED_CATEGORIES = ("graduate-jobs", "part-time-jobs", "unknown")
+CATEGORIES = (
+    "accounting-finance-jobs",
+    "admin-jobs",
+    "charity-voluntary-jobs",
+    "consultancy-jobs",
+    "creative-design-jobs",
+    "customer-services-jobs",
+    "domestic-help-cleaning-jobs",
+    "energy-oil-gas-jobs",
+    "engineering-jobs",
+    "healthcare-nursing-jobs",
+    "hospitality-catering-jobs",
+    "hr-jobs",
+    "it-jobs",
+    "legal-jobs",
+    "logistics-warehouse-jobs",
+    "maintenance-jobs",
+    "manufacturing-jobs",
+    "other-general-jobs",
+    "pr-advertising-marketing-jobs",
+    "property-jobs",
+    "retail-jobs",
+    "sales-jobs",
+    "scientific-qa-jobs",
+    "social-work-jobs",
+    "teaching-jobs",
+    "trade-construction-jobs",
+    "travel-jobs",
+)
+IT_CATEGORY = "it-jobs"
+IT_PAGES = 10
+PAGES = 2
+RESULTS_PER_PAGE = 50
+
 DATABASE = "datapipeline"
 APP_USER = "datapipeline"
 
@@ -77,6 +113,24 @@ class MissingSetting(Exception):
 
 class BadSetting(Exception):
     """A setting holds a value the pipeline can't use."""
+
+
+@dataclass(frozen=True)
+class AdzunaKeys:
+    app_id: str
+    app_key: str
+
+    def __repr__(self) -> str:
+        # Neither value reaches a log, an error or a traceback.
+        return "AdzunaKeys(app_id=..., app_key=...)"
+
+
+def adzuna_keys(values: dict[str, str]) -> AdzunaKeys:
+    """The account's id and key. An empty one stops the run before any call."""
+    for name in ("ADZUNA_APP_ID", "ADZUNA_APP_KEY"):
+        if not values.get(name, "").strip():
+            raise MissingSetting(f"{name} is empty. Copy .env.example to .env and fill it in.")
+    return AdzunaKeys(values["ADZUNA_APP_ID"].strip(), values["ADZUNA_APP_KEY"].strip())
 
 
 def monthly_call_limit(values: dict[str, str]) -> int:
