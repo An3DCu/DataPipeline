@@ -1,8 +1,14 @@
-"""Hand-built Adzuna results and pages. Nothing here came from Adzuna."""
+"""Hand-built Adzuna results and pages. The store tests share the store fixture here.
+
+Nothing here came from Adzuna.
+"""
 
 import json
 
 import pytest
+
+from datapipeline.config import load_settings, mongo_settings
+from datapipeline.raw.mongo import RawStore, connect
 
 
 def adzuna_result(**changes):
@@ -52,3 +58,19 @@ def adzuna_page(results):
 @pytest.fixture
 def result():
     return adzuna_result()
+
+
+@pytest.fixture
+def store():
+    """A raw store in test.raw.* collections. They are dropped before and after.
+
+    Compose must be running.
+    """
+    db = connect(mongo_settings(load_settings()))
+    store = RawStore(db, prefix="test.raw")
+    for collection in (store.runs, store.pages, store.ads, store.calls):
+        collection.drop()
+    store.ensure_indexes()
+    yield store
+    for collection in (store.runs, store.pages, store.ads, store.calls):
+        collection.drop()

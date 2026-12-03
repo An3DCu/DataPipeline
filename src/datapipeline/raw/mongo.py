@@ -13,7 +13,7 @@ from pymongo.database import Database
 
 from datapipeline.budget import month_start, next_month_start
 from datapipeline.config import MongoSettings
-from datapipeline.runs import RUNNING, STATES, next_run_id
+from datapipeline.runs import PARTIAL, RUNNING, STATES, next_run_id
 from datapipeline.schema import ad_from_adzuna, ad_id, changed_fields
 from datapipeline.trail import new_trail, page_sha256, sighting
 
@@ -77,6 +77,27 @@ class RawStore:
             }
         )
         return run_id
+
+    def unfinished_run(self) -> dict[str, Any] | None:
+        """The newest run that is partial or was left running.
+
+        It is None when every run finished.
+        """
+        return self.runs.find_one(
+            {"state": {"$in": [PARTIAL, RUNNING]}}, sort=[("number", DESCENDING)]
+        )
+
+    def reopen_run(self, run_id: str) -> None:
+        """Puts an unfinished run back to running before it resumes."""
+        self.runs.update_one(
+            {"_id": run_id},
+            {"$set": {"state": RUNNING, "finished_at": None, "stopped_at": None}},
+        )
+
+    def pages_done(self, run_id: str) -> list[tuple[dict[str, Any], int]]:
+        """Each page a run already holds. A page comes back as its request and its ad count."""
+        cursor = self.pages.find({"run": run_id}, {"request": True, "ad_count": True})
+        return [(page["request"], page["ad_count"]) for page in cursor]
 
     def finish_run(
         self, run_id: str, state: str, at: datetime, stopped_at: dict[str, Any] | None = None
