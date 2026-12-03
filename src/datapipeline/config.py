@@ -55,6 +55,7 @@ def find_env_file(start: Path | None = None) -> Path | None:
 SETTING_NAMES = (
     "ADZUNA_APP_ID",
     "ADZUNA_APP_KEY",
+    "ADZUNA_MONTHLY_CALLS",
     "MONGO_APP_PASSWORD",
     "MONGO_PORT",
     "MYSQL_APP_PASSWORD",
@@ -72,6 +73,22 @@ def load_settings(start: Path | None = None) -> dict[str, str]:
 
 class MissingSetting(Exception):
     """A setting the pipeline needs isn't in .env or the environment."""
+
+
+class BadSetting(Exception):
+    """A setting holds a value the pipeline can't use."""
+
+
+def monthly_call_limit(values: dict[str, str]) -> int:
+    """How many Adzuna calls the account allows in a month."""
+    raw = values.get("ADZUNA_MONTHLY_CALLS", "").strip()
+    if not raw:
+        raise MissingSetting(
+            "ADZUNA_MONTHLY_CALLS is empty. Copy .env.example to .env and fill it in."
+        )
+    if not raw.isascii() or not raw.isdigit() or int(raw) < 1:
+        raise BadSetting("ADZUNA_MONTHLY_CALLS must be a whole number above 0.")
+    return int(raw)
 
 
 @dataclass(frozen=True)
