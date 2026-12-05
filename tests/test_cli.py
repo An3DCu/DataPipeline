@@ -41,11 +41,19 @@ def test_mongodb_not_running_says_how_to_start_it(capsys):
     )
 
 
-def test_run_knows_the_collect_and_scrape_stages(capsys):
+def test_run_knows_three_stages(capsys):
     with pytest.raises(SystemExit) as exit_info:
         main(["run", "clean"])
     assert exit_info.value.code == 2
-    assert "invalid choice: 'clean' (choose from 'collect', 'scrape')" in capsys.readouterr().err
+    expected = "invalid choice: 'clean' (choose from 'collect', 'scrape', 'documents')"
+    assert expected in capsys.readouterr().err
+
+
+def test_folder_goes_only_with_documents(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["run", "collect", "--folder", "somewhere"])
+    assert exit_info.value.code == 2
+    assert "--folder only goes with run documents." in capsys.readouterr().err
 
 
 @pytest.mark.stores
