@@ -118,3 +118,19 @@ def test_a_missing_folder_reads_nothing(store, tmp_path):
     machine, lines = reader(store, tmp_path / "nowhere", "D:\\postings")
     assert machine.run() is None
     assert lines == ["D:\\postings doesn't exist. Nothing was read."]
+
+
+def test_a_file_over_the_limit_is_named_and_the_run_finishes(store, tmp_path, monkeypatch):
+    shutil.copy(SAMPLES / "nordlicht-data-engineer.pdf", tmp_path)
+    shutil.copy(SAMPLES / "zorza-logistics-planner.docx", tmp_path)
+    # The limit is lowered so a 33 KB sample counts as too big. The PDF stays under it.
+    monkeypatch.setattr("datapipeline.read_documents.MAX_FILE_MB", 0.01)
+    machine, lines = reader(store, tmp_path, "postings")
+    assert machine.run() == COMPLETE
+    assert lines[-3:] == [
+        "zorza-logistics-planner.docx is over 0.01 MB. It wasn't read.",
+        "",
+        "The batch is complete. 1 file was too big.",
+    ]
+    assert store.files.count_documents({}) == 1
+    assert store.runs.find_one({"_id": "r0001"})["state"] == COMPLETE

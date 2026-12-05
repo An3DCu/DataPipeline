@@ -215,15 +215,36 @@ def _clean_core(xml: bytes) -> bytes:
     return text.encode("utf-8")
 
 
+# python-docx's template carries a blank thumbnail image. The samples hold no image at all.
+THUMBNAIL = "docProps/thumbnail.jpeg"
+
+
+def _without_thumbnail(name: str, body: bytes) -> bytes:
+    """Drops the thumbnail's relationship and its content type from the package's lists."""
+    text = body.decode("utf-8")
+    if name == "_rels/.rels":
+        text = re.sub(rf'<Relationship [^>]*Target="{THUMBNAIL}"[^>]*/>', "", text)
+    elif name == "[Content_Types].xml":
+        text = re.sub(r'<Default [^>]*Extension="jpeg"[^>]*/>', "", text)
+    return text.encode("utf-8")
+
+
 def fixed_zip(data: bytes) -> bytes:
-    """The same zip with every entry dated FIXED_DATE and no dates in its properties."""
+    """The same zip with every entry dated FIXED_DATE and no dates in its properties.
+
+    The template's thumbnail is left out.
+    """
     source = zipfile.ZipFile(io.BytesIO(data))
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
         for info in source.infolist():
+            if info.filename == THUMBNAIL:
+                continue
             body = source.read(info.filename)
             if info.filename == "docProps/core.xml":
                 body = _clean_core(body)
+            if info.filename in ("_rels/.rels", "[Content_Types].xml"):
+                body = _without_thumbnail(info.filename, body)
             entry = zipfile.ZipInfo(info.filename, date_time=(1980, 1, 1, 0, 0, 0))
             entry.compress_type = zipfile.ZIP_DEFLATED
             # Python fills in the system that wrote the zip. Pinning it gives the same bytes.
