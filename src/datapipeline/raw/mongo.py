@@ -1,6 +1,6 @@
 """The raw store in MongoDB.
 
-The collections are raw.runs, raw.pages, raw.ads, raw.calls and raw.robots.
+The collections are raw.runs, raw.pages, raw.ads, raw.calls, raw.robots and raw.files.
 The prefix can change.
 The store tests use collections of their own that way.
 """
@@ -52,6 +52,7 @@ class RawStore:
         self.ads = db[f"{prefix}.ads"]
         self.calls = db[f"{prefix}.calls"]
         self.robots = db[f"{prefix}.robots"]
+        self.files = db[f"{prefix}.files"]
 
     def ensure_indexes(self) -> None:
         self.runs.create_index([("number", DESCENDING)], unique=True)
@@ -60,6 +61,7 @@ class RawStore:
         self.ads.create_index([("last_seen", ASCENDING)])
         self.calls.create_index([("at", ASCENDING)])
         self.robots.create_index([("site", ASCENDING), ("fetched_at", DESCENDING)])
+        self.files.create_index([("run", ASCENDING)])
 
     def record_call(
         self, run_id: str, request: dict[str, Any], status: int | None, at: datetime
@@ -91,6 +93,37 @@ class RawStore:
             }
         )
         return result.inserted_id
+
+    def save_file(
+        self,
+        run_id: str,
+        source: str,
+        name: str,
+        kind: str,
+        body: bytes,
+        text: str | None,
+        at: datetime,
+    ) -> tuple[Any, str]:
+        """Keeps one file as received. Its text and the hash of its bytes are kept with it.
+
+        A file that couldn't be read has no text and is marked unreadable.
+        """
+        sha = page_sha256(body)
+        result = self.files.insert_one(
+            {
+                "source": source,
+                "run": run_id,
+                "name": name,
+                "kind": kind,
+                "size": len(body),
+                "sha256": sha,
+                "bytes": body,
+                "text": text,
+                "unreadable": text is None,
+                "read_at": at,
+            }
+        )
+        return result.inserted_id, sha
 
     def calls_used(self, at: datetime) -> int:
         """The calls sent in the UTC month that holds `at`."""

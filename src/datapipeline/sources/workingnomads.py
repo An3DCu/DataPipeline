@@ -9,6 +9,7 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
+from datapipeline.config import COUNTRY_NAMES
 from datapipeline.schema import AD_FIELDS
 
 SOURCE = "workingnomads"
@@ -19,24 +20,6 @@ SNIPPET_LENGTH = 500
 
 # An on-site job page ends in the job's id. Links to /job/go/ lead to employers' sites.
 _JOB_PATH = re.compile(r"^/jobs/[a-z0-9-]+-(\d+)/?$")
-
-# A region that names one of the 8 countries gets its code. The whole text has to match.
-COUNTRY_NAMES = {
-    "germany": "de",
-    "deutschland": "de",
-    "austria": "at",
-    "netherlands": "nl",
-    "the netherlands": "nl",
-    "united kingdom": "gb",
-    "uk": "gb",
-    "great britain": "gb",
-    "france": "fr",
-    "poland": "pl",
-    "italy": "it",
-    "united states": "us",
-    "usa": "us",
-    "us": "us",
-}
 
 CONTRACT_TIMES = {"FULL_TIME": "full_time", "PART_TIME": "part_time"}
 CONTRACT_TYPES = {"CONTRACTOR": "contract"}

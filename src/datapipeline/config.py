@@ -57,6 +57,27 @@ IT_PAGES = 10
 PAGES = 2
 RESULTS_PER_PAGE = 50
 
+# A place that names one of the 8 countries gets its code. The whole name has to match.
+COUNTRY_NAMES = {
+    "germany": "de",
+    "deutschland": "de",
+    "austria": "at",
+    "netherlands": "nl",
+    "the netherlands": "nl",
+    "united kingdom": "gb",
+    "uk": "gb",
+    "great britain": "gb",
+    "france": "fr",
+    "poland": "pl",
+    "italy": "it",
+    "united states": "us",
+    "usa": "us",
+    "us": "us",
+}
+
+# The documents stage reads this folder unless it's told another.
+SAMPLE_DOCUMENTS = Path("samples") / "documents"
+
 DATABASE = "datapipeline"
 APP_USER = "datapipeline"
 
@@ -79,17 +100,25 @@ def read_env_file(path: Path) -> dict[str, str]:
     return values
 
 
+def project_folder(start: Path | None = None) -> Path | None:
+    """The nearest folder up from the start folder that holds pyproject.toml."""
+    folder = (start or Path.cwd()).resolve()
+    for candidate in (folder, *folder.parents):
+        if (candidate / "pyproject.toml").is_file():
+            return candidate
+    return None
+
+
 def find_env_file(start: Path | None = None) -> Path | None:
     """The .env next to the nearest pyproject.toml.
 
     The search starts in the start folder and goes up. A .env anywhere else is never used.
     """
-    folder = (start or Path.cwd()).resolve()
-    for candidate in (folder, *folder.parents):
-        if (candidate / "pyproject.toml").is_file():
-            env = candidate / ".env"
-            return env if env.is_file() else None
-    return None
+    project = project_folder(start)
+    if project is None:
+        return None
+    env = project / ".env"
+    return env if env.is_file() else None
 
 
 SETTING_NAMES = (
