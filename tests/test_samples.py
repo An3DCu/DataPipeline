@@ -69,3 +69,20 @@ def test_the_samples_are_binary_to_git():
     attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
     for pattern in ("*.pdf binary", "*.docx binary", "*.xlsx binary"):
         assert pattern in attributes
+
+
+def test_the_samples_hold_no_image():
+    for name in ("open-roles.xlsx", "zorza-logistics-planner.docx"):
+        with zipfile.ZipFile(SAMPLES / name) as archive:
+            pictures = [
+                part
+                for part in archive.namelist()
+                if part.lower().endswith((".jpeg", ".jpg", ".png", ".gif", ".bmp"))
+            ]
+        assert pictures == [], name
+
+
+def test_openpyxl_reads_spreadsheets_through_defusedxml():
+    import openpyxl.xml
+
+    assert openpyxl.xml.DEFUSEDXML is True

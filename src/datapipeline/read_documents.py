@@ -10,6 +10,9 @@ from datapipeline.raw.mongo import RawStore
 from datapipeline.runs import COMPLETE
 from datapipeline.sources import documents
 
+# MongoDB keeps a document up to 16 MB. A larger file is named and left unread.
+MAX_FILE_MB = 15
+
 
 @dataclass
 class Tally:
@@ -35,7 +38,7 @@ def table_lines(rows: list[tuple[str, Tally]], total: Tally) -> list[str]:
     return lines
 
 
-def end_words(skipped: int, unreadable: int, formulas_failed: int) -> str:
+def end_words(skipped: int, unreadable: int, too_big: int, formulas_failed: int) -> str:
     """The counts a complete batch names. Each kind is left out when it's zero."""
     words = ["The batch is complete."]
     if skipped:
@@ -43,6 +46,8 @@ def end_words(skipped: int, unreadable: int, formulas_failed: int) -> str:
         words.append(f"{counted} skipped (not PDF, DOCX or XLSX).")
     if unreadable:
         words.append(f"{plural(unreadable, 'file', 'files')} couldn't be read.")
+    if too_big:
+        words.append(f"{plural(too_big, 'file was', 'files were')} too big.")
     if formulas_failed:
         words.append(f"{plural(formulas_failed, 'formula', 'formulas')} couldn't be worked out.")
     return " ".join(words)
@@ -86,9 +91,13 @@ class DocumentReader:
         rows: list[tuple[str, Tally]] = []
         total = Tally()
         unreadable: list[str] = []
+        too_big: list[str] = []
         formulas_failed = 0
         for path in readable:
             kind = documents.KINDS[path.suffix.lower()]
+            if path.stat().st_size > MAX_FILE_MB * 1024 * 1024:
+                too_big.append(path.name)
+                continue
             body = path.read_bytes()
             try:
                 document = documents.read(kind, body)
@@ -119,10 +128,12 @@ class DocumentReader:
         for line in table_lines(rows, total):
             self.out(line)
         self.out("")
-        if unreadable:
-            for name in unreadable:
-                self.out(f"{name} couldn't be read.")
+        for name in unreadable:
+            self.out(f"{name} couldn't be read.")
+        for name in too_big:
+            self.out(f"{name} is over {MAX_FILE_MB} MB. It wasn't read.")
+        if unreadable or too_big:
             self.out("")
         self.store.finish_run(run_id, COMPLETE, self.now())
-        self.out(end_words(skipped, len(unreadable), formulas_failed))
+        self.out(end_words(skipped, len(unreadable), len(too_big), formulas_failed))
         return COMPLETE
