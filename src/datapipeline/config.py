@@ -1,6 +1,7 @@
 """Settings in one place. They hold the countries, their currencies and the database connection."""
 
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -77,6 +78,10 @@ COUNTRY_NAMES = {
 
 # The documents stage reads this folder unless it's told another.
 SAMPLE_DOCUMENTS = Path("samples") / "documents"
+# The scans stage reads this folder unless it's told another.
+SAMPLE_SCANS = Path("samples") / "scans"
+# Tesseract's language packs, fetched by scripts/get_tessdata.py. Git ignores the folder.
+TESSDATA = Path("tessdata")
 
 DATABASE = "datapipeline"
 APP_USER = "datapipeline"
@@ -129,6 +134,7 @@ SETTING_NAMES = (
     "MONGO_PORT",
     "MYSQL_APP_PASSWORD",
     "MYSQL_PORT",
+    "TESSERACT_CMD",
 )
 
 
@@ -207,3 +213,14 @@ def mongo_settings(values: dict[str, str]) -> MongoSettings:
         password=password,
         database=DATABASE,
     )
+
+
+def tesseract_command(values: dict[str, str]) -> str:
+    """TESSERACT_CMD when it's set. Otherwise the tesseract found on PATH."""
+    command = values.get("TESSERACT_CMD", "").strip()
+    if command:
+        return command
+    found = shutil.which("tesseract")
+    if found is None:
+        raise MissingSetting("Tesseract wasn't found. Put it on PATH or set TESSERACT_CMD in .env.")
+    return found

@@ -29,3 +29,6 @@ __pycache__/
 /data/
 chroma_db/
 *.sqlite3
+
+# Tesseract's language packs, fetched by scripts/get_tessdata.py
+/tessdata/
