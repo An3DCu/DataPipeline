@@ -129,7 +129,11 @@ PARAGRAPH = 60
 
 
 def font(size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(str(FONT), size)
+    """Noto Sans with Pillow's basic layout.
+
+    Pillow switches to Raqm when the system has FriBiDi. Raqm places letters differently.
+    """
+    return ImageFont.truetype(str(FONT), size, layout_engine=ImageFont.Layout.BASIC)
 
 
 def wrap(text: str, size: int, width: int) -> list[str]:
