@@ -11,6 +11,8 @@ from datapipeline import __version__
 from datapipeline.collect import Collector
 from datapipeline.config import (
     SAMPLE_DOCUMENTS,
+    SAMPLE_SCANS,
+    TESSDATA,
     BadSetting,
     MissingSetting,
     MongoSettings,
@@ -19,14 +21,17 @@ from datapipeline.config import (
     mongo_settings,
     monthly_call_limit,
     project_folder,
+    tesseract_command,
 )
 from datapipeline.raw.mongo import RawStore, connect
 from datapipeline.read_documents import DocumentReader
+from datapipeline.read_scans import ScanReader
 from datapipeline.runs import COMPLETE
 from datapipeline.scrape import Scraper
+from datapipeline.sources import ocr
 from datapipeline.sources.adzuna import AdzunaClient
 
-STAGES = ("collect", "scrape", "documents")
+STAGES = ("collect", "scrape", "documents", "scans")
 
 # The code MongoDB answers with when a password is wrong.
 AUTHENTICATION_FAILED = 18
@@ -43,17 +48,19 @@ def main(argv: list[str] | None = None) -> int:
         "run", help="Runs one stage of the pipeline.", description="Runs one stage of the pipeline."
     )
     run.add_argument("stage", choices=STAGES)
-    run.add_argument("--folder", help="The folder run documents reads.")
+    run.add_argument("--folder", help="The folder run documents or run scans reads.")
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()
         return 0
-    if args.folder is not None and args.stage != "documents":
-        run.error("--folder only goes with run documents.")
+    if args.folder is not None and args.stage not in ("documents", "scans"):
+        run.error("--folder only goes with run documents and run scans.")
     if args.stage == "scrape":
         return scrape(load_settings())
     if args.stage == "documents":
         return read_documents(load_settings(), args.folder)
+    if args.stage == "scans":
+        return read_scans(load_settings(), args.folder)
     return collect(load_settings())
 
 
@@ -107,6 +114,52 @@ def read_documents(values: dict[str, str], folder: str | None) -> int:
     out = functools.partial(print, flush=True)
     state = DocumentReader(store, path, shown, out=out).run()
     return 0 if state == COMPLETE else 1
+
+
+def read_scans(values: dict[str, str], folder: str | None) -> int:
+    """`run scans`. It reads samples/scans unless --folder names another.
+
+    Tesseract and the packs the files need are checked before a run starts.
+    """
+    try:
+        mongo = mongo_settings(values)
+        command = tesseract_command(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    project = project_folder() or Path.cwd()
+    tessdata = project / TESSDATA
+    ocr.use_tesseract(command, tessdata)
+    if folder is None:
+        path, shown = project / SAMPLE_SCANS, SAMPLE_SCANS.as_posix()
+    else:
+        path, shown = Path(folder), folder
+
+    def ready(packs: set[str]) -> str | None:
+        if not ocr.tesseract_answers(command):
+            if values.get("TESSERACT_CMD", "").strip():
+                return f"Tesseract didn't answer at {command}. Check TESSERACT_CMD in .env."
+            return "Tesseract wasn't found. Put it on PATH or set TESSERACT_CMD in .env."
+        return missing_packs(tessdata, packs)
+
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    out = functools.partial(print, flush=True)
+    state = ScanReader(store, path, shown, ocr.tesseract_page, ready=ready, out=out).run()
+    return 0 if state == COMPLETE else 1
+
+
+def missing_packs(tessdata: Path, packs: set[str]) -> str | None:
+    """The line naming every pack tessdata/ lacks. None when all of them are there."""
+    missing = sorted(pack for pack in packs if not (tessdata / f"{pack}.traineddata").is_file())
+    if not missing:
+        return None
+    if len(missing) == 1:
+        named = f"the {missing[0]} pack"
+    else:
+        named = f"the {', '.join(missing[:-1])} and {missing[-1]} packs"
+    return f"tessdata/ is missing {named}. uv run python scripts/get_tessdata.py fetches the packs."
 
 
 def open_store(mongo: MongoSettings) -> RawStore | None:

@@ -1,7 +1,8 @@
-"""Reading .env and building the MongoDB settings."""
+"""Reading .env and the settings built from it."""
 
 import pytest
 
+from datapipeline import config
 from datapipeline.config import (
     BadSetting,
     MissingSetting,
@@ -10,6 +11,7 @@ from datapipeline.config import (
     mongo_settings,
     monthly_call_limit,
     read_env_file,
+    tesseract_command,
 )
 
 
@@ -94,3 +96,30 @@ def test_a_missing_monthly_limit_says_where_to_put_it(values):
 def test_a_monthly_limit_that_is_not_a_whole_number_above_zero_is_refused(raw):
     with pytest.raises(BadSetting, match="must be a whole number above 0"):
         monthly_call_limit({"ADZUNA_MONTHLY_CALLS": raw})
+
+
+def test_tesseract_cmd_wins_over_path(monkeypatch):
+    monkeypatch.setattr(config.shutil, "which", lambda name: "/usr/bin/tesseract")
+    values = {"TESSERACT_CMD": " C:\\Program Files\\Tesseract-OCR\\tesseract.exe "}
+    assert tesseract_command(values) == "C:\\Program Files\\Tesseract-OCR\\tesseract.exe"
+
+
+def test_tesseract_on_path_is_used_without_tesseract_cmd(monkeypatch):
+    monkeypatch.setattr(config.shutil, "which", lambda name: f"/usr/bin/{name}")
+    assert tesseract_command({"TESSERACT_CMD": ""}) == "/usr/bin/tesseract"
+
+
+def test_no_tesseract_says_where_to_put_it(monkeypatch):
+    monkeypatch.setattr(config.shutil, "which", lambda name: None)
+    with pytest.raises(MissingSetting) as problem:
+        tesseract_command({})
+    assert str(problem.value) == (
+        "Tesseract wasn't found. Put it on PATH or set TESSERACT_CMD in .env."
+    )
+
+
+def test_tesseract_cmd_in_the_environment_wins_over_env(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    (tmp_path / ".env").write_text("TESSERACT_CMD=one\n", encoding="utf-8")
+    monkeypatch.setenv("TESSERACT_CMD", "two")
+    assert load_settings(tmp_path)["TESSERACT_CMD"] == "two"

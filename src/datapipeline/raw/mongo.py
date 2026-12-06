@@ -103,10 +103,12 @@ class RawStore:
         body: bytes,
         text: str | None,
         at: datetime,
+        extra: dict[str, Any] | None = None,
     ) -> tuple[Any, str]:
         """Keeps one file as received. Its text and the hash of its bytes are kept with it.
 
-        A file that couldn't be read has no text and is marked unreadable.
+        A file that couldn't be read has no text and is marked unreadable. A stage can add
+        fields of its own in extra. The scans stage adds the language and the pages.
         """
         sha = page_sha256(body)
         result = self.files.insert_one(
@@ -121,6 +123,7 @@ class RawStore:
                 "text": text,
                 "unreadable": text is None,
                 "read_at": at,
+                **(extra or {}),
             }
         )
         return result.inserted_id, sha

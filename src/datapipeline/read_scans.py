@@ -1,0 +1,157 @@
+"""Reads scanned job postings from a folder into the raw store. It prints the summary too."""
+
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from datapipeline.collect import plural
+from datapipeline.raw.mongo import RawStore
+from datapipeline.read_documents import MAX_FILE_MB
+from datapipeline.runs import COMPLETE
+from datapipeline.sources import ocr
+
+KIND_NAMES = "PNG, JPEG, TIFF or PDF"
+
+
+@dataclass
+class Row:
+    name: str
+    language: str
+    pages: list[ocr.Page]
+
+
+def shown_language(language: str) -> str:
+    return "all six" if language == ocr.ALL_LANGUAGES else language
+
+
+def table_lines(rows: list[Row]) -> list[str]:
+    """The table. It has a header, a row per file and the total.
+
+    A file's confidence is its lowest page. Long names widen the first column.
+    """
+    width = max([19, *(len(row.name) + 2 for row in rows)])
+    lines = [f"{'file':<{width}}{'language':<10}{'pages':>5}{'words':>7}{'confidence':>12}"]
+    for row in rows:
+        words = sum(page.words for page in row.pages)
+        lowest = min(page.confidence for page in row.pages)
+        lines.append(
+            f"{row.name:<{width}}{shown_language(row.language):<10}"
+            f"{len(row.pages):>5}{words:>7,}{lowest:>12.1f}"
+        )
+    pages = sum(len(row.pages) for row in rows)
+    words = sum(page.words for row in rows for page in row.pages)
+    lines.append(f"{'all':<{width}}{'':<10}{pages:>5}{words:>7,}")
+    return lines
+
+
+def end_words(low: int, skipped: int, unreadable: int, too_big: int) -> str:
+    """The counts a complete batch names. Each kind is left out when it's zero."""
+    words = ["The batch is complete."]
+    if low:
+        words.append(f"{plural(low, 'page', 'pages')} had low confidence.")
+    if skipped:
+        counted = plural(skipped, "file was", "files were")
+        words.append(f"{counted} skipped (not {KIND_NAMES}).")
+    if unreadable:
+        words.append(f"{plural(unreadable, 'file', 'files')} couldn't be read.")
+    if too_big:
+        words.append(f"{plural(too_big, 'file was', 'files were')} too big.")
+    return " ".join(words)
+
+
+def no_check(packs: set[str]) -> str | None:
+    return None
+
+
+class ScanReader:
+    def __init__(
+        self,
+        store: RawStore,
+        folder: Path,
+        shown: str,
+        reader: ocr.PageReader,
+        *,
+        ready: Callable[[set[str]], str | None] = no_check,
+        out: Callable[[str], None] = print,
+        err: Callable[[str], None] | None = None,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
+        """reader reads one page. ready gets the packs the files need.
+
+        It returns the line that names what's missing. It returns None when Tesseract and
+        every pack are in place.
+        """
+        self.store = store
+        self.folder = folder
+        self.shown = shown
+        self.reader = reader
+        self.ready = ready
+        self.out = out
+        self.err = err or (lambda line: print(line, file=sys.stderr))
+        self.now = now or (lambda: datetime.now(UTC))
+
+    def run(self) -> str | None:
+        """Reads every scan in the folder. None means nothing was read."""
+        if not self.folder.is_dir():
+            self.out(f"{self.shown} doesn't exist. Nothing was read.")
+            return None
+        files = sorted(path for path in self.folder.iterdir() if path.is_file())
+        readable = [path for path in files if path.suffix.lower() in ocr.KINDS]
+        skipped = len(files) - len(readable)
+        if not readable:
+            self.out(f"{self.shown} has no {KIND_NAMES} files. Nothing was read.")
+            return None
+        packs = {pack for path in readable for pack in ocr.packs_for(ocr.language_for(path.name))}
+        problem = self.ready(packs)
+        if problem is not None:
+            self.err(problem)
+            return None
+
+        run_id = self.store.start_run(self.now(), ocr.SOURCE)
+        self.out(f"Reading run {run_id}: {plural(len(readable), 'scan', 'scans')} in {self.shown}.")
+        self.out("")
+
+        rows: list[Row] = []
+        unreadable: list[str] = []
+        too_big: list[tuple[str, str]] = []
+        for path in readable:
+            kind = ocr.KINDS[path.suffix.lower()]
+            language = ocr.language_for(path.name)
+            if path.stat().st_size > MAX_FILE_MB * 1024 * 1024:
+                too_big.append((path.name, f"is over {MAX_FILE_MB} MB"))
+                continue
+            body = path.read_bytes()
+            try:
+                pages = ocr.read(kind, body, language, self.reader)
+            except ocr.TooBig as reason:
+                too_big.append((path.name, str(reason)))
+                continue
+            except Exception:  # A broken file of any kind is kept and named. The batch goes on.
+                unreadable.append(path.name)
+                extra = {"language": language, "pages": []}
+                self.store.save_file(
+                    run_id, ocr.SOURCE, path.name, kind, body, None, self.now(), extra
+                )
+                continue
+            text = "\n\n".join(page.text for page in pages)
+            extra = {"language": language, "pages": [page.as_dict() for page in pages]}
+            self.store.save_file(run_id, ocr.SOURCE, path.name, kind, body, text, self.now(), extra)
+            rows.append(Row(path.name, language, pages))
+
+        for line in table_lines(rows):
+            self.out(line)
+        self.out("")
+        low = [(row.name, page) for row in rows for page in row.pages if page.low_confidence]
+        for name, page in low:
+            self.out(f"{name} page {page.number} has low confidence ({page.confidence:.1f}).")
+        for name in unreadable:
+            self.out(f"{name} couldn't be read.")
+        for name, reason in too_big:
+            self.out(f"{name} {reason}. It wasn't read.")
+        if low or unreadable or too_big:
+            self.out("")
+        self.store.finish_run(run_id, COMPLETE, self.now())
+        self.out(end_words(len(low), skipped, len(unreadable), len(too_big)))
+        return COMPLETE
