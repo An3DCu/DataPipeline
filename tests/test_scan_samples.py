@@ -61,8 +61,8 @@ def test_the_folder_holds_the_seven_samples():
 
 
 def test_the_script_draws_the_committed_samples_again(tmp_path):
-    # JPEG bytes can differ between JPEG libraries. On Windows and Linux every pixel matched.
-    # A single changed word moves about 2,500 pixels by more than 8 levels.
+    # JPEG bytes can differ between JPEG libraries. The pixels match once the text layout is fixed.
+    # Raqm's layout moved 38,103 pixels of flyer 1. One changed word moves about 2,500.
     script = load_script()
     script.OUT = tmp_path
     script.main()
