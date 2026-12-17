@@ -1,0 +1,195 @@
+# The media files the pipeline reads. The whisper.cpp model is listed here too.
+# scripts/get_media.py fetches them. It checks both hashes of each file.
+# Git ignores the fetched files.
+
+[[file]]
+name = "2018-10-20_Busan_Harbor_Bridge_with_Container_Terminal.jpg"
+kind = "image"
+title = "2018-10-20 Busan Harbor Bridge with Container Terminal"
+url = "https://upload.wikimedia.org/wikipedia/commons/9/9f/2018-10-20_Busan_Harbor_Bridge_with_Container_Terminal.jpg"
+page = "https://commons.wikimedia.org/wiki/File:2018-10-20_Busan_Harbor_Bridge_with_Container_Terminal.jpg"
+license = "CC0"
+author = "Gunnar.Kaestle"
+size = 318858
+sha1 = "3ac4441149a3e4b23f162b23a23709b4054f005e"
+sha256 = "696603aa04d989640684307758f4c792ed71dc55e57daf3ef3ac62b9470cd503"
+
+[[file]]
+name = "BOSS_SISU_forklift_at_Dover_pic2.JPG"
+kind = "image"
+title = "BOSS SISU forklift at Dover pic2"
+url = "https://upload.wikimedia.org/wikipedia/commons/9/9f/BOSS_SISU_forklift_at_Dover_pic2.JPG"
+page = "https://commons.wikimedia.org/wiki/File:BOSS_SISU_forklift_at_Dover_pic2.JPG"
+license = "CC0"
+author = "AlfvanBeem"
+size = 4709787
+sha1 = "50086d7552ca2df860715cb62e24b3ec1b388f65"
+sha256 = "ffc8e49c29134420902e1698d202328ea0e4ff8ccd953e6fac4ec81b6348de14"
+
+[[file]]
+name = "Electrician_installing_outdoor_connections_on_multifamily_house.JPG"
+kind = "image"
+title = "Electrician installing outdoor connections on multifamily house"
+url = "https://upload.wikimedia.org/wikipedia/commons/b/b8/Electrician_installing_outdoor_connections_on_multifamily_house.JPG"
+page = "https://commons.wikimedia.org/wiki/File:Electrician_installing_outdoor_connections_on_multifamily_house.JPG"
+license = "CC0"
+author = "Tomwsulcer"
+size = 709549
+sha1 = "b857c3cce9c7eff94c577916adeb45a28aa0d902"
+sha256 = "e89a99a6e39b23e84371ea9cf8b48624e5f9a4a2c7a177c9ca82d873321c714f"
+
+[[file]]
+name = "Sagawa_Kyubin_Tamatsu_distribution_center.JPG"
+kind = "image"
+title = "Sagawa Kyubin Tamatsu distribution center"
+url = "https://upload.wikimedia.org/wikipedia/commons/0/09/Sagawa_Kyubin_Tamatsu_distribution_center.JPG"
+page = "https://commons.wikimedia.org/wiki/File:Sagawa_Kyubin_Tamatsu_distribution_center.JPG"
+license = "CC0"
+author = "mti"
+size = 79693
+sha1 = "5a8723d8ef089b60e8e466a6836da166708fc3ea"
+sha256 = "451578d0b3c409a39fa02cf08ccf7a3bbc0c6e03291e5240013558ecd8641921"
+
+[[file]]
+name = "Swedish-American_foreman_at_the_SKF_roller_bearing_factory_8d27986v.jpg"
+kind = "image"
+title = "Swedish-American foreman at the SKF roller bearing factory 8d27986v"
+url = "https://upload.wikimedia.org/wikipedia/commons/2/2a/Swedish-American_foreman_at_the_SKF_roller_bearing_factory_8d27986v.jpg"
+page = "https://commons.wikimedia.org/wiki/File:Swedish-American_foreman_at_the_SKF_roller_bearing_factory_8d27986v.jpg"
+license = "PD"
+author = "Marjory Collins"
+size = 314405
+sha1 = "a54ee697867ed5d554b7652fde57ecaea4f51878"
+sha256 = "158e25aa36292bc9807074d0f2e35f617a08445a324633dafff02834ae15e0b9"
+
+[[file]]
+name = "Wework-coworking-space-berlin.jpg"
+kind = "image"
+title = "Wework-coworking-space-berlin"
+url = "https://upload.wikimedia.org/wikipedia/commons/0/0d/Wework-coworking-space-berlin.jpg"
+page = "https://commons.wikimedia.org/wiki/File:Wework-coworking-space-berlin.jpg"
+license = "CC0"
+author = "Davidmoerike"
+size = 531859
+sha1 = "76567be5b6a701a33230bdb88afc0808c1cccb00"
+sha256 = "e478c510b3520674869c99a4c78b94358b25fa7f5ec8315ea1cd30c1dd72dcb4"
+
+[[file]]
+name = "Workers_in_the_Fitzgibbons_tank_factory_8d38934v.jpg"
+kind = "image"
+title = "Workers in the Fitzgibbons tank factory 8d38934v"
+url = "https://upload.wikimedia.org/wikipedia/commons/2/21/Workers_in_the_Fitzgibbons_tank_factory_8d38934v.jpg"
+page = "https://commons.wikimedia.org/wiki/File:Workers_in_the_Fitzgibbons_tank_factory_8d38934v.jpg"
+license = "PD"
+author = "Marjory Collins"
+size = 271451
+sha1 = "96a7a63c246327e9a70c5df5d03499b4d82b4801"
+sha256 = "87a7874e6d171f439c608352982c9309ddb18fa4173c49bdf7c6948ea4c5d0dc"
+
+[[file]]
+name = "HowtoKee1949.mp3"
+kind = "audio"
+title = "How to Keep a Job"
+url = "https://archive.org/download/HowtoKee1949/HowtoKee1949.mp3"
+page = "https://archive.org/details/HowtoKee1949"
+license = "PD"
+author = "Coronet Instructional Films"
+size = 5459456
+sha1 = "23bd5bc517e1ee4a1d3a3ad297e974b9559630fc"
+sha256 = "11d3d633bdea5b0d4c29d57a367932eb7146c34ef8c05e45ed9aa10c2b87867e"
+
+[[file]]
+name = "OfficeCo1952.mp3"
+kind = "audio"
+title = "Office Courtesy: Meeting the Public"
+url = "https://archive.org/download/OfficeCo1952/OfficeCo1952.mp3"
+page = "https://archive.org/details/OfficeCo1952"
+license = "PD"
+author = "Encyclopaedia Britannica Films"
+size = 5493248
+sha1 = "0c817d0907aa151ca8b718f5b82e1a047118f021"
+sha256 = "e3c3fbab8b009f130531e1c7bde39da4ce3ffb71282e06e9877e4062e44c8303"
+
+[[file]]
+name = "OfficeEt1950.mp3"
+kind = "audio"
+title = "Office Etiquette"
+url = "https://archive.org/download/OfficeEt1950/OfficeEt1950.mp3"
+page = "https://archive.org/details/OfficeEt1950"
+license = "PD"
+author = "Encyclopaedia Britannica Films"
+size = 6359040
+sha1 = "2b2040063dd788c47c7374aeb1ffc5d24a999607"
+sha256 = "fc7599ecdd44eae15e8cdcf11e3571fe3b960a42713a6c370b5d858f55e8c228"
+
+[[file]]
+name = "selling_as_a_career.mp3"
+kind = "audio"
+title = "Selling as a Career"
+url = "https://archive.org/download/selling_as_a_career/selling_as_a_career.mp3"
+page = "https://archive.org/details/selling_as_a_career"
+license = "PD"
+author = "Coronet Instructional Films"
+size = 5066240
+sha1 = "1cc427e9dd85ef8fd3baf06b15c2a86850c8239a"
+sha256 = "a7425005dfcd4cf99d983c1dde9d30038debc8dee639132efe0ef1508f3cb63e"
+
+[[file]]
+name = "HowtoKee1949_512kb.mp4"
+kind = "video"
+title = "How to Keep a Job"
+url = "https://archive.org/download/HowtoKee1949/HowtoKee1949_512kb.mp4"
+page = "https://archive.org/details/HowtoKee1949"
+license = "PD"
+author = "Coronet Instructional Films"
+size = 48396495
+sha1 = "74cca5ac7682a616ded2f8f8d2b906ebd7eaf135"
+sha256 = "a280981130dd8abe6833dacdf2a29dc8ad5edea5edf2e4007eacfccde887b3f0"
+
+[[file]]
+name = "OfficeCo1952_512kb.mp4"
+kind = "video"
+title = "Office Courtesy: Meeting the Public"
+url = "https://archive.org/download/OfficeCo1952/OfficeCo1952_512kb.mp4"
+page = "https://archive.org/details/OfficeCo1952"
+license = "PD"
+author = "Encyclopaedia Britannica Films"
+size = 48684152
+sha1 = "2fdf1c1b078c4424725d18751ab9924b647d205e"
+sha256 = "142855a079ca07e331e8eb73f53853d2c1357d2888e901618eb313a0edc87444"
+
+[[file]]
+name = "OfficeEt1950_512kb.mp4"
+kind = "video"
+title = "Office Etiquette"
+url = "https://archive.org/download/OfficeEt1950/OfficeEt1950_512kb.mp4"
+page = "https://archive.org/details/OfficeEt1950"
+license = "PD"
+author = "Encyclopaedia Britannica Films"
+size = 55991859
+sha1 = "cda437da2acef75bcb3ea86a5df158a8ad72ab93"
+sha256 = "b7a4e46eb7ce4ca0d6be1c4e3e3220fd0f83ebeef4af771cb2a876c5e33956de"
+
+[[file]]
+name = "selling_as_a_career_512kb.mp4"
+kind = "video"
+title = "Selling as a Career"
+url = "https://archive.org/download/selling_as_a_career/selling_as_a_career_512kb.mp4"
+page = "https://archive.org/details/selling_as_a_career"
+license = "PD"
+author = "Coronet Instructional Films"
+size = 45998613
+sha1 = "219191ede4e4a77a55e33fe012d7dde48d366a28"
+sha256 = "fe8a95ae0482718734703f8dd7d6f927e34e0fd482e27d03e33a79c3c0bcf05d"
+
+[[file]]
+name = "ggml-small.bin"
+kind = "model"
+title = "Whisper small, ggml format"
+url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin"
+page = "https://huggingface.co/ggerganov/whisper.cpp"
+license = "MIT"
+author = "ggerganov, converted from OpenAI's Whisper"
+size = 487601967
+sha1 = "55356645c2b361a969dfd0ef2c5a50d530afd8d5"
+sha256 = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"

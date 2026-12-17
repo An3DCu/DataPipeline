@@ -30,5 +30,10 @@ __pycache__/
 chroma_db/
 *.sqlite3
 
-# Tesseract's language packs, fetched by scripts/get_tessdata.py
+# scripts/get_tessdata.py fetches Tesseract's language packs.
 /tessdata/
+
+# scripts/get_media.py fetches the media and the whisper.cpp model.
+/media/*
+!/media/manifest.toml
+/models/

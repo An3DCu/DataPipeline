@@ -51,7 +51,7 @@ CATEGORIES = (
 )
 # The scraper names itself to every site. robots.txt groups are matched on SCRAPER_NAME.
 SCRAPER_NAME = "DataPipeline"
-SCRAPER_USER_AGENT = "DataPipeline/0.2 (+https://github.com/An3DCu/DataPipeline)"
+SCRAPER_USER_AGENT = "DataPipeline/0.3 (+https://github.com/An3DCu/DataPipeline)"
 
 IT_CATEGORY = "it-jobs"
 IT_PAGES = 10

@@ -23,15 +23,17 @@ from datapipeline.config import (
     project_folder,
     tesseract_command,
 )
+from datapipeline.media import FOLDERS, MANIFEST, read_manifest
 from datapipeline.raw.mongo import RawStore, connect
 from datapipeline.read_documents import DocumentReader
+from datapipeline.read_images import ImageReader
 from datapipeline.read_scans import ScanReader
 from datapipeline.runs import COMPLETE
 from datapipeline.scrape import Scraper
 from datapipeline.sources import ocr
 from datapipeline.sources.adzuna import AdzunaClient
 
-STAGES = ("collect", "scrape", "documents", "scans")
+STAGES = ("collect", "scrape", "documents", "scans", "images")
 
 # The code MongoDB answers with when a password is wrong.
 AUTHENTICATION_FAILED = 18
@@ -61,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
         return read_documents(load_settings(), args.folder)
     if args.stage == "scans":
         return read_scans(load_settings(), args.folder)
+    if args.stage == "images":
+        return read_images(load_settings())
     return collect(load_settings())
 
 
@@ -147,6 +151,24 @@ def read_scans(values: dict[str, str], folder: str | None) -> int:
         return 1
     out = functools.partial(print, flush=True)
     state = ScanReader(store, path, shown, ocr.tesseract_page, ready=ready, out=out).run()
+    return 0 if state == COMPLETE else 1
+
+
+def read_images(values: dict[str, str]) -> int:
+    """`run images`. It reads the manifest's photos in media/images."""
+    try:
+        mongo = mongo_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    project = project_folder() or Path.cwd()
+    entries = read_manifest(project / MANIFEST)
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    out = functools.partial(print, flush=True)
+    folder = FOLDERS["image"]
+    state = ImageReader(store, project / folder, folder.as_posix(), entries, out=out).run()
     return 0 if state == COMPLETE else 1
 
 

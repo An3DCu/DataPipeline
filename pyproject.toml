@@ -56,10 +56,10 @@ line-ending = "lf"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers -m \"not stores and not ocr\""
 markers = [
-    "stores: needs the Compose databases running. `uv run pytest -m stores` runs these tests.",
-    "ocr: needs Tesseract and the packs in tessdata/. `uv run pytest -m ocr` runs these tests.",
+    "stores: needs the Compose databases running.",
+    "ocr: needs Tesseract and the packs in tessdata/.",
 ]
 
 [tool.uv]
 # Nothing published in the two weeks before the pins were chosen.
-exclude-newer = "2026-11-19T00:00:00Z"
+exclude-newer = "2026-12-01T00:00:00Z"

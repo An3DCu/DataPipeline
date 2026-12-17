@@ -1,6 +1,7 @@
 """The raw store in MongoDB.
 
 The collections are raw.runs, raw.pages, raw.ads, raw.calls, raw.robots and raw.files.
+Media bytes live in the GridFS bucket raw.media.
 The prefix can change.
 The store tests use collections of their own that way.
 """
@@ -9,6 +10,7 @@ import json
 from datetime import datetime
 from typing import Any
 
+from gridfs import GridFSBucket
 from pymongo import ASCENDING, DESCENDING, MongoClient
 from pymongo.database import Database
 
@@ -53,6 +55,9 @@ class RawStore:
         self.calls = db[f"{prefix}.calls"]
         self.robots = db[f"{prefix}.robots"]
         self.files = db[f"{prefix}.files"]
+        self.media = GridFSBucket(db, bucket_name=f"{prefix}.media")
+        self.media_files = db[f"{prefix}.media.files"]
+        self.media_chunks = db[f"{prefix}.media.chunks"]
 
     def ensure_indexes(self) -> None:
         self.runs.create_index([("number", DESCENDING)], unique=True)
@@ -62,6 +67,8 @@ class RawStore:
         self.calls.create_index([("at", ASCENDING)])
         self.robots.create_index([("site", ASCENDING), ("fetched_at", DESCENDING)])
         self.files.create_index([("run", ASCENDING)])
+        self.files.create_index([("source", ASCENDING), ("sha256", ASCENDING)])
+        self.media_files.create_index([("metadata.sha256", ASCENDING)])
 
     def record_call(
         self, run_id: str, request: dict[str, Any], status: int | None, at: datetime
@@ -127,6 +134,34 @@ class RawStore:
             }
         )
         return result.inserted_id, sha
+
+    def put_media(self, run_id: str, source: str, role: str, name: str, body: bytes) -> Any:
+        """Keeps media bytes in GridFS once per sha256. Returns the GridFS id.
+
+        Bytes stored before are found by their hash and not stored again.
+        """
+        sha = page_sha256(body)
+        found = self.media_files.find_one({"metadata.sha256": sha}, {"_id": True})
+        if found is not None:
+            return found["_id"]
+        metadata = {"source": source, "role": role, "sha256": sha, "run": run_id}
+        return self.media.upload_from_stream(name, body, metadata=metadata)
+
+    def media_bytes(self, file_id: Any) -> bytes:
+        return self.media.open_download_stream(file_id).read()
+
+    def find_media_record(self, source: str, sha256: str) -> dict[str, Any] | None:
+        """The record a media stage made for these bytes. None when it hasn't seen them."""
+        return self.files.find_one({"source": source, "sha256": sha256})
+
+    def add_sighting(self, record_id: Any, run_id: str, at: datetime) -> None:
+        """Notes that a later run read the same bytes again."""
+        self.files.update_one(
+            {"_id": record_id}, {"$push": {"sightings": {"run": run_id, "at": at}}}
+        )
+
+    def save_media_record(self, record: dict[str, Any]) -> Any:
+        return self.files.insert_one(record).inserted_id
 
     def calls_used(self, at: datetime) -> int:
         """The calls sent in the UTC month that holds `at`."""
