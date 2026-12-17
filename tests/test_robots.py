@@ -15,7 +15,7 @@ from datapipeline.sources.robots import (
 )
 
 NAME = "DataPipeline"
-AGENT = "DataPipeline/0.2 (+https://github.com/An3DCu/DataPipeline)"
+AGENT = "DataPipeline/0.3 (+https://github.com/An3DCu/DataPipeline)"
 SITE = "https://www.example.com"
 
 

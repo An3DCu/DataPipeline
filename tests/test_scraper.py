@@ -16,7 +16,7 @@ from datapipeline.sources.workingnomads import BrowserFailed
 pytestmark = pytest.mark.stores
 
 NOW = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
-AGENT = "DataPipeline/0.2 (+https://github.com/An3DCu/DataPipeline)"
+AGENT = "DataPipeline/0.3 (+https://github.com/An3DCu/DataPipeline)"
 OPEN_ROBOTS = b"User-agent: *\nDisallow:\n"
 
 

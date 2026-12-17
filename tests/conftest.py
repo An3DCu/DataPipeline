@@ -60,6 +60,19 @@ def result():
     return adzuna_result()
 
 
+def raw_collections(store):
+    return (
+        store.runs,
+        store.pages,
+        store.ads,
+        store.calls,
+        store.robots,
+        store.files,
+        store.media_files,
+        store.media_chunks,
+    )
+
+
 @pytest.fixture
 def store():
     """A raw store in test.raw.* collections. They are dropped before and after.
@@ -68,9 +81,9 @@ def store():
     """
     db = connect(mongo_settings(load_settings()))
     store = RawStore(db, prefix="test.raw")
-    for collection in (store.runs, store.pages, store.ads, store.calls, store.robots, store.files):
+    for collection in raw_collections(store):
         collection.drop()
     store.ensure_indexes()
     yield store
-    for collection in (store.runs, store.pages, store.ads, store.calls, store.robots, store.files):
+    for collection in raw_collections(store):
         collection.drop()
