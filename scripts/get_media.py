@@ -1,7 +1,8 @@
 """Fetches the media files and the whisper.cpp model listed in media/manifest.toml.
 
 Each file is checked against the sha1 its source lists and the sha256 in the manifest.
-A file already in place with both hashes right is kept. Git ignores media/ and models/.
+A file already in place with both hashes right is kept.
+Git ignores the fetched files in media/ and models/.
 `uv run python scripts/get_media.py` fetches them all. `--kind image` fetches the photos only.
 """
 

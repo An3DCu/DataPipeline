@@ -25,7 +25,7 @@ from datapipeline.runs import COMPLETE
 AT = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 
 
-def test_the_table_matches_the_approved_preview():
+def test_the_table_lines_up_its_columns():
     rows = [
         Row("2018-10-20_Busan.jpg", "jpeg", 1280, 960, False, "new"),
         Row("BOSS_SISU_forklift_at_Dover_pic2.JPG", "jpeg", 4320, 3240, True, "again"),

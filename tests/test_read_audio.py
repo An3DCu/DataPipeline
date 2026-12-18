@@ -103,8 +103,21 @@ def test_chunks_and_a_record_then_a_sighting(store, tmp_path):
     run, lines, _ = reader(store, tmp_path, entries, engine)
     assert run.run() == COMPLETE
     assert (engine.calls, engine.made) == (1, 1)
-    # The name column is 19 wide. Chunks are 6 wide and words 5. Two spaces come before each.
-    assert lines[3] == "a.wav              wav     0:01  en 0.970       1      3  again"
+    # The row is built from the column widths. The file column is 19 wide.
+    # Kind and length take 6, language 8, chunks 6 and words 5.
+    expected = (
+        "a.wav".ljust(19)
+        + "wav".ljust(6)
+        + "0:01".rjust(6)
+        + "  "
+        + "en 0.970".ljust(8)
+        + "  "
+        + "1".rjust(6)
+        + "  "
+        + "3".rjust(5)
+        + "  again"
+    )
+    assert lines[3] == expected
     assert [seen["run"] for seen in store.files.find_one({"name": "a.wav"})["sightings"]] == [
         "r0001",
         "r0002",

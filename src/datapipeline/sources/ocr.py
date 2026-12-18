@@ -43,7 +43,7 @@ TESSERACT_CONFIG = "--psm 3 -c thresholding_method=2"
 
 
 class TooBig(Exception):
-    """A file over a limit. The message names the limit, as in 'has over 20 pages'."""
+    """A file over a limit. The message names the limit. 'has over 20 pages' is one."""
 
 
 class NoPages(Exception):

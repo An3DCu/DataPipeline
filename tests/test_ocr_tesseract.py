@@ -37,7 +37,7 @@ def load_script():
 
 
 def share_of_words_found(drawn, read):
-    """The share of drawn words Tesseract found, in order."""
+    """The share of drawn words Tesseract found in their drawn order."""
     drawn_words, read_words = drawn.split(), read.split()
     matcher = difflib.SequenceMatcher(None, drawn_words, read_words, autojunk=False)
     return sum(block.size for block in matcher.get_matching_blocks()) / len(drawn_words)
