@@ -11,6 +11,8 @@ from pathlib import Path
 
 import requests
 
+from datapipeline.media import TIMEOUT_SECONDS
+
 COMMIT = "e12c65a915945e4c28e237a9b52bc4a8f39a0cec"
 SOURCE = f"https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/{COMMIT}"
 OUT = Path(__file__).resolve().parents[1] / "tessdata"
@@ -35,7 +37,7 @@ def fetch(language: str, expected: str) -> str:
     path = OUT / f"{language}.traineddata"
     if path.is_file() and sha256(path) == expected:
         return "already there"
-    response = requests.get(f"{SOURCE}/{language}.traineddata", timeout=120)
+    response = requests.get(f"{SOURCE}/{language}.traineddata", timeout=TIMEOUT_SECONDS)
     response.raise_for_status()
     if hashlib.sha256(response.content).hexdigest() != expected:
         raise SystemExit(f"{language}.traineddata didn't match its hash. Nothing was kept.")
