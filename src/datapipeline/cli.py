@@ -29,12 +29,13 @@ from datapipeline.read_audio import AudioReader, model_problem
 from datapipeline.read_documents import DocumentReader
 from datapipeline.read_images import ImageReader
 from datapipeline.read_scans import ScanReader
+from datapipeline.read_video import VideoReader
 from datapipeline.runs import COMPLETE
 from datapipeline.scrape import Scraper
 from datapipeline.sources import audio, ocr
 from datapipeline.sources.adzuna import AdzunaClient
 
-STAGES = ("collect", "scrape", "documents", "scans", "images", "audio")
+STAGES = ("collect", "scrape", "documents", "scans", "images", "audio", "video")
 
 # The code MongoDB answers with when a password is wrong.
 AUTHENTICATION_FAILED = 18
@@ -68,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
         return read_images(load_settings())
     if args.stage == "audio":
         return read_audio(load_settings())
+    if args.stage == "video":
+        return read_video(load_settings())
     return collect(load_settings())
 
 
@@ -193,6 +196,37 @@ def read_audio(values: dict[str, str]) -> int:
     out = functools.partial(print, flush=True)
     folder = FOLDERS["audio"]
     state = AudioReader(
+        store,
+        project / folder,
+        folder.as_posix(),
+        entries,
+        lambda: audio.Whisper(model_path),
+        out=out,
+        ready=lambda: model_problem(model_path, model, shown_model),
+    ).run()
+    return 0 if state == COMPLETE else 1
+
+
+def read_video(values: dict[str, str]) -> int:
+    """`run video`. The model is checked before a run starts. Then each film's frames are taken
+    and its soundtrack transcribed.
+    """
+    try:
+        mongo = mongo_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    project = project_folder() or Path.cwd()
+    entries = read_manifest(project / MANIFEST)
+    model = next(entry for entry in entries if entry.kind == "model")
+    model_path = project / FOLDERS["model"] / model.name
+    shown_model = f"{FOLDERS['model'].as_posix()}/{model.name}"
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    out = functools.partial(print, flush=True)
+    folder = FOLDERS["video"]
+    state = VideoReader(
         store,
         project / folder,
         folder.as_posix(),

@@ -1,4 +1,6 @@
-"""whisper.cpp on the four fetched MP3s. They need the model and the MP3s. Each takes minutes.
+"""whisper.cpp on the four fetched MP3s and the four films. They need the model and the media.
+
+Each takes minutes.
 
 Nobody has listened to the films. No test holds their words. Each test checks the language,
 a word count from the file's length, times in order and that no six-word run repeats
@@ -15,6 +17,13 @@ from datapipeline.sources import audio
 
 ROOT = Path(__file__).resolve().parents[1]
 MP3S = ["HowtoKee1949.mp3", "OfficeCo1952.mp3", "OfficeEt1950.mp3", "selling_as_a_career.mp3"]
+FILMS = [
+    "HowtoKee1949_512kb.mp4",
+    "OfficeCo1952_512kb.mp4",
+    "OfficeEt1950_512kb.mp4",
+    "selling_as_a_career_512kb.mp4",
+]
+SOUNDS = [("audio", name) for name in MP3S] + [("video", name) for name in FILMS]
 # Speech runs between 100 and 180 words a minute over the file's whole length.
 SLOWEST, FASTEST = 100, 180
 RUN_WORDS = 6
@@ -28,9 +37,9 @@ def engine():
 
 
 @pytest.mark.whisper
-@pytest.mark.parametrize("name", MP3S)
-def test_a_film_transcribes_to_plausible_english(engine, name):
-    path = ROOT / "media" / "audio" / name
+@pytest.mark.parametrize(("folder", "name"), SOUNDS)
+def test_a_film_transcribes_to_plausible_english(engine, folder, name):
+    path = ROOT / "media" / folder / name
     minutes = audio.duration(path) / 60
     transcript = audio.transcribe(engine, audio.decode(path))
     assert transcript.language.code == "en"

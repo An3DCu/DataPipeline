@@ -2,6 +2,7 @@
 
 The collections are raw.runs, raw.pages, raw.ads, raw.calls, raw.robots and raw.files.
 Media bytes live in the GridFS bucket raw.media. Transcript chunks live in raw.transcripts.
+Film frames live in raw.frames.
 The prefix can change.
 The store tests use collections of their own that way.
 """
@@ -59,6 +60,7 @@ class RawStore:
         self.media_files = db[f"{prefix}.media.files"]
         self.media_chunks = db[f"{prefix}.media.chunks"]
         self.transcripts = db[f"{prefix}.transcripts"]
+        self.frames = db[f"{prefix}.frames"]
 
     def ensure_indexes(self) -> None:
         self.runs.create_index([("number", DESCENDING)], unique=True)
@@ -71,6 +73,7 @@ class RawStore:
         self.files.create_index([("source", ASCENDING), ("sha256", ASCENDING)])
         self.media_files.create_index([("metadata.sha256", ASCENDING)])
         self.transcripts.create_index([("file", ASCENDING), ("chunk", ASCENDING)])
+        self.frames.create_index([("file", ASCENDING), ("number", ASCENDING)])
 
     def record_call(
         self, run_id: str, request: dict[str, Any], status: int | None, at: datetime
@@ -169,6 +172,14 @@ class RawStore:
         """Keeps a file's transcript chunks. They're written before the file's own record."""
         if chunks:
             self.transcripts.insert_many(chunks)
+
+    def save_frames(self, frames: list[dict[str, Any]]) -> None:
+        """Keeps a film's frames. They're written before the film's own record."""
+        if frames:
+            self.frames.insert_many(frames)
+
+    def frame_count(self, file_id: Any) -> int:
+        return self.frames.count_documents({"file": file_id})
 
     def chunks_of(self, file_id: Any) -> list[dict[str, Any]]:
         return list(self.transcripts.find({"file": file_id}, sort=[("chunk", ASCENDING)]))
