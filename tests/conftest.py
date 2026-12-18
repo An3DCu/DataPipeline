@@ -72,6 +72,7 @@ def raw_collections(store):
         store.media_files,
         store.media_chunks,
         store.transcripts,
+        store.frames,
     )
 
 

@@ -191,5 +191,7 @@ def test_an_engine_error_counts_the_file_as_unreadable(store, tmp_path):
     run, lines, _ = reader(store, tmp_path, [listed(tmp_path / "a.wav")], Failing())
     assert run.run() == COMPLETE
     assert "a.wav couldn't be read." in lines
-    assert store.files.find_one({"name": "a.wav"})["unreadable"] is True
+    record = store.files.find_one({"name": "a.wav"})
+    assert record["unreadable"] is True
+    assert record["transcript"] == "engine failed"
     assert store.transcripts.count_documents({}) == 0

@@ -267,6 +267,9 @@ class AudioReader:
             named.unreadable.append(path.name)
             record = self._record(run_id, entry, kind, body, sha, round(seconds, 3))
             record["unreadable"] = True
+            # Why the record holds no transcript. The field is written only then.
+            record["transcript"] = "engine failed"
+            record["read_at"] = record.pop("read_at")
             self.store.save_media_record(record)
             return None
         self._save(run_id, entry, kind, body, sha, seconds, transcript)

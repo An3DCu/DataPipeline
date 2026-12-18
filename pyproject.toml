@@ -61,7 +61,7 @@ addopts = "-ra --strict-markers -m \"not stores and not ocr and not whisper\""
 markers = [
     "stores: needs the Compose databases running.",
     "ocr: needs Tesseract and the packs in tessdata/.",
-    "whisper: needs the whisper.cpp model and the MP3s.",
+    "whisper: needs the whisper.cpp model, the MP3s and the films.",
 ]
 
 [tool.uv]
