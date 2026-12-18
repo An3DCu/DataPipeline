@@ -175,7 +175,7 @@ def deskew(image: Image.Image) -> tuple[Image.Image, float]:
     limit = DESKEW_LIMIT * DESKEW_STEPS_PER_DEGREE
     for step in range(-limit, limit + 1):
         angle = step / DESKEW_STEPS_PER_DEGREE
-        turned = small.rotate(angle, resample=Image.Resampling.NEAREST, fillcolor=0)
+        turned = small.rotate(angle, resample=Image.Resampling.BILINEAR, fillcolor=0)
         width, data = turned.width, turned.tobytes()
         rows = [sum(data[y * width : (y + 1) * width]) for y in range(turned.height)]
         score = sum((rows[y + 1] - rows[y]) ** 2 for y in range(len(rows) - 1))
