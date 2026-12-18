@@ -61,6 +61,7 @@ def result():
 
 
 def raw_collections(store):
+    """Every collection the store tests write to. Each is dropped before and after."""
     return (
         store.runs,
         store.pages,
@@ -70,6 +71,7 @@ def raw_collections(store):
         store.files,
         store.media_files,
         store.media_chunks,
+        store.transcripts,
     )
 
 

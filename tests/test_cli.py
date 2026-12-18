@@ -42,12 +42,13 @@ def test_mongodb_not_running_says_how_to_start_it(capsys):
     )
 
 
-def test_run_knows_five_stages(capsys):
+def test_run_knows_six_stages(capsys):
     with pytest.raises(SystemExit) as exit_info:
         main(["run", "clean"])
     assert exit_info.value.code == 2
     expected = (
-        "invalid choice: 'clean' (choose from 'collect', 'scrape', 'documents', 'scans', 'images')"
+        "invalid choice: 'clean' (choose from "
+        "'collect', 'scrape', 'documents', 'scans', 'images', 'audio')"
     )
     assert expected in capsys.readouterr().err
 
