@@ -1,7 +1,7 @@
 """The raw store in MongoDB.
 
 The collections are raw.runs, raw.pages, raw.ads, raw.calls, raw.robots and raw.files.
-Media bytes live in the GridFS bucket raw.media.
+Media bytes live in the GridFS bucket raw.media. Transcript chunks live in raw.transcripts.
 The prefix can change.
 The store tests use collections of their own that way.
 """
@@ -58,6 +58,7 @@ class RawStore:
         self.media = GridFSBucket(db, bucket_name=f"{prefix}.media")
         self.media_files = db[f"{prefix}.media.files"]
         self.media_chunks = db[f"{prefix}.media.chunks"]
+        self.transcripts = db[f"{prefix}.transcripts"]
 
     def ensure_indexes(self) -> None:
         self.runs.create_index([("number", DESCENDING)], unique=True)
@@ -69,6 +70,7 @@ class RawStore:
         self.files.create_index([("run", ASCENDING)])
         self.files.create_index([("source", ASCENDING), ("sha256", ASCENDING)])
         self.media_files.create_index([("metadata.sha256", ASCENDING)])
+        self.transcripts.create_index([("file", ASCENDING), ("chunk", ASCENDING)])
 
     def record_call(
         self, run_id: str, request: dict[str, Any], status: int | None, at: datetime
@@ -162,6 +164,14 @@ class RawStore:
 
     def save_media_record(self, record: dict[str, Any]) -> Any:
         return self.files.insert_one(record).inserted_id
+
+    def save_chunks(self, chunks: list[dict[str, Any]]) -> None:
+        """Keeps a file's transcript chunks. They're written before the file's own record."""
+        if chunks:
+            self.transcripts.insert_many(chunks)
+
+    def chunks_of(self, file_id: Any) -> list[dict[str, Any]]:
+        return list(self.transcripts.find({"file": file_id}, sort=[("chunk", ASCENDING)]))
 
     def calls_used(self, at: datetime) -> int:
         """The calls sent in the UTC month that holds `at`."""
