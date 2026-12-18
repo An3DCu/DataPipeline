@@ -32,7 +32,7 @@ def job_id(path: str) -> str | None:
 
 
 def job_links(html: str) -> list[str]:
-    """The on-site job pages a listing links to. Each comes once, in the listing's order."""
+    """The on-site job pages a listing links to. Each comes once. They keep the listing's order."""
     soup = BeautifulSoup(html, "lxml")
     links: list[str] = []
     for anchor in soup.find_all("a", href=True):

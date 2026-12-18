@@ -200,7 +200,7 @@ def test_a_missing_or_changed_model_stops_the_run(tmp_path):
     assert model_problem(path, MODEL, "models/ggml-small.bin") is None
 
 
-def test_the_table_matches_the_approved_preview():
+def test_the_table_lines_up_its_columns():
     rows = [
         Row("HowtoKee1949.mp3", "mp3", 682.27, "en", 0.999, 11, 1432, "new"),
         Row("OfficeCo1952.mp3", "mp3", 686.50, "en", 0.990, 11, 1328, "new"),
@@ -262,7 +262,7 @@ def test_missing_audio_files_are_named_with_the_fetch_command():
 
 
 def test_the_rounded_probability_decides_the_flag():
-    # 0.7996 is stored and printed as 0.800, so it isn't uncertain. 0.7994 is 0.799.
+    # 0.7996 is stored and printed as 0.800. It isn't uncertain. 0.7994 is 0.799.
     assert not audio.Language("en", 0.7996, 0).uncertain
     assert audio.Language("en", 0.7994, 0).uncertain
 

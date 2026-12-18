@@ -34,8 +34,8 @@ def zip_parts(path):
 
 
 def test_the_script_writes_the_committed_samples_again(tmp_path):
-    # PDFs aren't compressed, so their bytes match on any machine. A zip's compressed bytes
-    # depend on the zlib build, so each part inside is compared instead.
+    # PDFs aren't compressed. Their bytes match on any machine. A zip's compressed bytes
+    # depend on the zlib build. Each part inside is compared instead.
     script = load_script()
     script.OUT = tmp_path
     script.main()

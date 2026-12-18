@@ -116,7 +116,7 @@ def test_each_page_is_straightened_read_and_flagged():
 
 
 def test_the_flag_follows_the_stored_number():
-    # 79.95 and 79.97 average 79.96, which is stored as 80.0. The flag agrees with 80.0.
+    # 79.95 and 79.97 average 79.96. That's stored as 80.0. The flag agrees with 80.0.
     reading = ocr.reading_from_data(data(("Data", 79.95, 1), ("Analyst", 79.97, 1)))
     assert reading.confidence == 80.0
 
@@ -200,7 +200,8 @@ def test_a_program_that_is_not_tesseract_does_not_answer(tmp_path):
 
 
 def test_use_tesseract_points_at_the_packs(monkeypatch, tmp_path):
-    # setenv first. The test then puts back whatever was there before, or nothing.
+    # setenv first. The test then puts back what was there before.
+    # With nothing there before, it removes the setting.
     monkeypatch.setenv("TESSDATA_PREFIX", "before")
     monkeypatch.setattr(ocr.pytesseract.pytesseract, "tesseract_cmd", "tesseract")
     ocr.use_tesseract("C:/Tools/tesseract.exe", tmp_path)
