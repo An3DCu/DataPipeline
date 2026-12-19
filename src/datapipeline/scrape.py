@@ -203,7 +203,7 @@ class Scraper:
             tally.seen_again += 1
 
     def _fetch(self, path: str, pace: float) -> Any:
-        """One job page, tried up to five times. None means the job is gone or moved away."""
+        """One job page. It's tried up to five times. None means the job is gone or moved away."""
         last_status: int | None = None
         retry_after: float | None = None
         for tries_made in range(TRIES):

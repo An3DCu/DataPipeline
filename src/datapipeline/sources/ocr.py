@@ -57,7 +57,7 @@ class Page:
     confidence: float
     words: int
     low_confidence: bool
-    # The degrees the page was turned to straighten it, counterclockwise.
+    # The degrees the page was turned counterclockwise to straighten it.
     # A page drawn 6 degrees counterclockwise gets -6.0.
     deskew_angle: float
 
@@ -91,7 +91,7 @@ def packs_for(language: str) -> list[str]:
 
 
 def page_images(kind: str, body: bytes) -> Iterator[Image.Image]:
-    """Every page of a file as a grayscale image, one at a time.
+    """Every page of a file as a grayscale image. Pages come out one at a time.
 
     Every limit is checked before the first page comes out. A file over one raises TooBig.
     """
@@ -243,7 +243,7 @@ def tesseract_answers(command: str) -> bool:
 
 
 def read(kind: str, body: bytes, language: str, reader: PageReader) -> list[Page]:
-    """Every page of one file, straightened and read."""
+    """Every page of one file. Each is straightened and read."""
     pages = []
     for number, image in enumerate(page_images(kind, body), start=1):
         straight, angle = deskew(image)

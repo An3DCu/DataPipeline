@@ -26,7 +26,7 @@ SCANS = ROOT / "samples" / "scans"
 
 
 def stand_in(image, language):
-    """Four words on every page. Italian pages come back at 72.5, the rest at 95."""
+    """Four words on every page. Italian pages come back at 72.5. The rest come back at 95."""
     confidence = 72.5 if language == "ita" else 95.0
     return ocr.Reading(f"page read with {language}", confidence, 4)
 

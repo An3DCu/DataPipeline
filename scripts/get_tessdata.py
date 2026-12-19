@@ -1,6 +1,6 @@
 """Fetches Tesseract's language packs for the six flyer languages into tessdata/.
 
-The packs come from tesseract-ocr/tessdata_best at one pinned commit, under Apache-2.0.
+The packs come from tesseract-ocr/tessdata_best at one pinned commit. They're under Apache-2.0.
 A pack already in place with the right hash is kept. Git ignores the folder.
 `uv run python scripts/get_tessdata.py` fetches them.
 """

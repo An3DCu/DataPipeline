@@ -80,7 +80,7 @@ COUNTRY_NAMES = {
 SAMPLE_DOCUMENTS = Path("samples") / "documents"
 # The scans stage reads this folder unless it's told another.
 SAMPLE_SCANS = Path("samples") / "scans"
-# Tesseract's language packs, fetched by scripts/get_tessdata.py. Git ignores the folder.
+# Tesseract's language packs. scripts/get_tessdata.py fetches them. Git ignores the folder.
 TESSDATA = Path("tessdata")
 
 DATABASE = "datapipeline"

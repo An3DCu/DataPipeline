@@ -211,7 +211,7 @@ class Collector:
             ended.add((request["country"], request["category"]))
 
     def _fetch(self, run_id: str, request: dict[str, Any], tally: Tally) -> Answer:
-        """One page, tried up to five times. Every try counts as a call."""
+        """One page. It's tried up to five times. Every try counts as a call."""
         last_status: int | None = None
         retry_after: float | None = None
         for tries_made in range(TRIES):

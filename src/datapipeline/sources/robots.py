@@ -1,4 +1,4 @@
-"""robots.txt, read the way RFC 9309 says.
+"""robots.txt is read the way RFC 9309 says.
 
 The longest matching rule wins. An Allow wins a tie. Any 4xx means the file is
 unavailable. Every path is then allowed. A 5xx, no answer or more than five

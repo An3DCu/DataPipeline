@@ -131,7 +131,7 @@ def test_a_short_file_is_read_only_inside_itself():
 
 
 def tone(path, seconds, rate=8000):
-    """A 440 Hz tone, written as 16-bit mono samples."""
+    """A 440 Hz tone. It's written as 16-bit mono samples."""
     frames = b"".join(
         struct.pack("<h", int(12000 * math.sin(2 * math.pi * 440 * n / rate)))
         for n in range(int(seconds * rate))
@@ -166,7 +166,7 @@ def test_quiet_hides_what_is_written_straight_to_the_streams(capfd):
 MODEL = Entry(
     name="ggml-small.bin",
     kind="model",
-    title="Whisper small, ggml format",
+    title="Whisper small in ggml format",
     url="https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c/ggml-small.bin",
     page="https://huggingface.co/ggerganov/whisper.cpp",
     license="MIT",

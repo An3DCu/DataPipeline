@@ -25,7 +25,7 @@ DPI = 150
 MARGIN = 110
 TOP = 100
 JPEG_QUALITY = 85
-# 1 January 1980, the date every sample file carries.
+# Every sample file carries 1 January 1980 as its date.
 FIXED_DATE = time.gmtime(315532800)
 
 # How rough each page looks. Ink and paper are gray levels. 0 is black and 255 is white.
@@ -227,7 +227,7 @@ def pdf_bytes(pages: list[Image.Image]) -> bytes:
 
 
 def text_of(name: str) -> str:
-    """Every line drawn on a sample, joined by spaces. Tests read against this."""
+    """Every line drawn on a sample. Spaces join them. Tests read against this."""
     if name == POSTING_NAME:
         return " ".join(line for page in POSTING_PAGES for line in page)
     return " ".join(FLYERS[name][2])
