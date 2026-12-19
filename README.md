@@ -1,8 +1,8 @@
 # DataPipeline
 
-DataPipeline collects job ads into MongoDB from Adzuna in 8 countries, from the Working Nomads job board and from PDF, DOCX and Excel files. It also reads scanned postings with OCR. Every ad keeps a trail of where it came from.
+DataPipeline collects job ads into MongoDB from Adzuna in 8 countries, from the Working Nomads job board and from PDF, DOCX and Excel files. It also reads scanned postings with OCR. It reads photos, career films and their soundtracks too. Each is public domain or CC0. Every ad keeps a trail of where it came from.
 
-This is a work in progress. Version 0.2 adds the job board, the documents and the scans. Cleaning, search and a page of my own come next.
+This is a work in progress. Version 0.3 adds the photos, the soundtracks and the films. Cleaning, search and a page of my own come next.
 
 ## Getting started
 
@@ -21,10 +21,13 @@ git clone https://github.com/An3DCu/DataPipeline.git
 cd DataPipeline
 uv sync
 uv run python scripts/get_tessdata.py
+uv run python scripts/get_media.py
 Copy-Item .env.example .env
 ```
 
 `get_tessdata.py` fetches the six language packs. They come to 58 MB. It checks each pack's hash.
+
+`get_media.py` fetches the 7 photos, the 4 soundtracks, the 4 films and the whisper.cpp model. They come to 716 MB. It checks each file's hash. Git ignores the fetched files. The fetch took about 4 minutes.
 
 On macOS or Linux, the last line is `cp .env.example .env`.
 
@@ -156,15 +159,92 @@ all                                 8    302
 The batch is complete.
 ```
 
+#### Photos
+
+```powershell
+uv run datapipeline run images
+```
+
+`run images` reads the photos in `media/images`. Each gets a copy without its metadata, a thumbnail and a WebP copy. The record keeps a fixed list of EXIF tags. GPS, serial number and owner tags aren't on it.
+
+The three media tables come from a fresh clone with an empty store. Its run ids start again at r0001.
+
+The first run printed this:
+
+```text
+Reading run r0001: 7 photos in media/images.
+
+file                                                                     kind  width  height  turned  seen
+2018-10-20_Busan_Harbor_Bridge_with_Container_Terminal.jpg               jpeg   1280     960  no      new
+BOSS_SISU_forklift_at_Dover_pic2.JPG                                     jpeg   4320    3240  no      new
+Electrician_installing_outdoor_connections_on_multifamily_house.JPG      jpeg   1834    1723  no      new
+Sagawa_Kyubin_Tamatsu_distribution_center.JPG                            jpeg    640     480  no      new
+Swedish-American_foreman_at_the_SKF_roller_bearing_factory_8d27986v.jpg  jpeg    988    1024  no      new
+Wework-coworking-space-berlin.jpg                                        jpeg   2592    1944  no      new
+Workers_in_the_Fitzgibbons_tank_factory_8d38934v.jpg                     jpeg    799    1024  no      new
+all                                                                      7 new, 0 seen again
+
+The batch is complete.
+```
+
+#### Soundtracks
+
+```powershell
+uv run datapipeline run audio
+```
+
+`run audio` transcribes the MP3s in `media/audio` with whisper.cpp's small model. Each file gets a freshly loaded model. The words are kept in chunks with their times. Sound tags like [MUSIC PLAYING] are kept apart from the words.
+
+The first run took about 10 minutes and printed this:
+
+```text
+Reading run r0002: 4 audio files in media/audio.
+
+file                     kind  length  language  chunks  words  seen
+HowtoKee1949.mp3         mp3    11:22  en 0.999      11  1,432  new
+OfficeCo1952.mp3         mp3    11:26  en 0.990      11  1,328  new
+OfficeEt1950.mp3         mp3    13:14  en 0.998      12  1,430  new
+selling_as_a_career.mp3  mp3    10:33  en 0.984      11  1,139  new
+all                                                  45  5,329  4 new, 0 seen again
+
+The batch is complete.
+```
+
+#### Films
+
+```powershell
+uv run datapipeline run video
+```
+
+`run video` reads the films in `media/video` with PyAV. It keeps the first frame at or after each 30-second mark as a WebP image. Frames are turned upright, given square pixels and capped at 1280 px. The soundtrack is decoded in memory and transcribed like the MP3s. No sound file is kept.
+
+The first run took about 10 minutes and printed this:
+
+```text
+Reading run r0003: 4 films in media/video.
+
+file                           kind  length  frames  language  chunks  words  seen
+HowtoKee1949_512kb.mp4         mp4    11:22      23  en 0.999      11  1,434  new
+OfficeCo1952_512kb.mp4         mp4    11:27      23  en 0.992      11  1,314  new
+OfficeEt1950_512kb.mp4         mp4    13:15      27  en 0.999      13  1,416  new
+selling_as_a_career_512kb.mp4  mp4    10:33      22  en 0.985      11  1,173  new
+all                                              95                46  5,337  4 new, 0 seen again
+
+The batch is complete.
+```
+
+The transcripts were made on Windows only. On Linux the packages install and the unit tests pass.
+
 ### Tests
 
 ```powershell
 uv run pytest
 uv run pytest -m stores
 uv run pytest -m ocr
+uv run pytest -m whisper
 ```
 
-The first runs the unit tests on hand-built data and the samples. The second runs the tests against MongoDB. It needs Compose running. The third reads the sample scans with Tesseract. It needs Tesseract and the packs. No test calls Adzuna or Working Nomads.
+The first runs the unit tests on hand-built data and the samples. The second runs the tests against MongoDB. It needs Compose running. The third reads the sample scans with Tesseract. It needs Tesseract and the packs. The fourth transcribes the four MP3s and the four films. It needs the model and the media. It took about 20 minutes. No test calls Adzuna or Working Nomads.
 
 ## Credits and license
 
@@ -178,6 +258,19 @@ The first runs the unit tests on hand-built data and the samples. The second run
 - Noto Sans is under the SIL Open Font License 1.1 ([samples/fonts/OFL.txt](samples/fonts/OFL.txt)).
 - The language packs come from [tesseract-ocr/tessdata_best](https://github.com/tesseract-ocr/tessdata_best) under Apache-2.0.
 - Git ignores the language packs.
+- The photos come from [Wikimedia Commons](https://commons.wikimedia.org/).
+- Five photos are CC0. Two are public domain.
+- The photos are by Gunnar.Kaestle, AlfvanBeem, Tomwsulcer, mti, Davidmoerike and Marjory Collins.
+- The films and their soundtracks come from [Prelinger Archives](https://archive.org/details/prelinger) at the Internet Archive.
+- The Archive grants access "for scholarship and research purposes only".
+- Prelinger's Public Domain Dedication "still governs films to which it has been affixed."
+- Coronet Instructional Films made How to Keep a Job and Selling as a Career.
+- Encyclopaedia Britannica Films made Office Courtesy and Office Etiquette.
+- Selling as a Career's item page declares it public domain.
+- The whisper.cpp model is ggerganov's ggml copy of OpenAI's Whisper small. It's under MIT.
+- PyAV's wheel bundles FFmpeg with the GPL codecs libx264 and libx265.
+- FFmpeg can load an NVIDIA driver's files when they're already installed. No NVIDIA file comes with the packages.
+- No photo, soundtrack, film or model is in this repo.
 - The license is MIT. See [LICENSE](LICENSE).
 
 ## Contact
