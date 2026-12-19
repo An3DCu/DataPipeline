@@ -185,11 +185,11 @@ sha256 = "fe8a95ae0482718734703f8dd7d6f927e34e0fd482e27d03e33a79c3c0bcf05d"
 [[file]]
 name = "ggml-small.bin"
 kind = "model"
-title = "Whisper small, ggml format"
+title = "Whisper small in ggml format"
 url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin"
 page = "https://huggingface.co/ggerganov/whisper.cpp"
 license = "MIT"
-author = "ggerganov, converted from OpenAI's Whisper"
+author = "ggerganov"
 size = 487601967
 sha1 = "55356645c2b361a969dfd0ef2c5a50d530afd8d5"
 sha256 = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"

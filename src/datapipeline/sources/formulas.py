@@ -23,7 +23,7 @@ class Unsupported(Exception):
 
 
 def _needs_values(function: Callable[[list[float]], float]) -> Callable[[list[float]], float]:
-    """The function, refusing an empty list instead of failing on it."""
+    """The function. It refuses an empty list instead of failing on it."""
 
     def checked(values: list[float]) -> float:
         if not values:

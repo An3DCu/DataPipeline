@@ -81,7 +81,7 @@ def test_the_docx_gives_its_posting():
 def test_every_midpoint_in_the_sheet_has_a_value():
     document = read("xlsx", sample("open-roles.xlsx"))
     midpoints = [row[8] for row in document.rows]
-    # (from + to) / 2 for each of the 10 rows, worked out by hand.
+    # (from + to) / 2 for each of the 10 rows. Each was worked out by hand.
     assert midpoints == [
         67500,
         65000,

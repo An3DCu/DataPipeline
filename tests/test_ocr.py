@@ -13,7 +13,7 @@ FONT = str(Path(__file__).parents[1] / "samples" / "fonts" / "NotoSans-Regular.t
 
 
 def lined_page(tilt=0.0, size=(1240, 874)):
-    """Six lines of text, turned counterclockwise by tilt degrees."""
+    """Six lines of text. They're turned counterclockwise by tilt degrees."""
     page = Image.new("L", size, 255)
     pen = ImageDraw.Draw(page)
     face = ImageFont.truetype(FONT, 34)

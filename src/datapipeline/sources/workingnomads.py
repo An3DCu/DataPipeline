@@ -1,4 +1,4 @@
-"""Working Nomads, the job board. Its listing needs a browser. Each job page is plain HTML."""
+"""The Working Nomads job board. Its listing needs a browser. Each job page is plain HTML."""
 
 import json
 import re

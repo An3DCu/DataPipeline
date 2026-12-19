@@ -99,7 +99,7 @@ class Language:
 
     @property
     def uncertain(self) -> bool:
-        """The stored number decides, rounded to three places. 0.7996 is kept as 0.800."""
+        """The stored number decides. It's rounded to three places. 0.7996 is kept as 0.800."""
         return round(self.probability, 3) < LANGUAGE_FLOOR
 
 
@@ -112,7 +112,7 @@ class Engine(Protocol):
 
 
 def duration(path: Path) -> float:
-    """The length in seconds, read from the file's header. Nothing is decoded."""
+    """The length in seconds. It's read from the file's header. Nothing is decoded."""
     with av.open(str(path)) as container:
         if container.duration is not None:
             return container.duration / av.time_base
@@ -267,7 +267,7 @@ def quiet() -> Iterator[None]:
 
 
 class Whisper:
-    """whisper.cpp's small model through pywhispercpp, loaded on the first use."""
+    """whisper.cpp's small model through pywhispercpp. It loads on the first use."""
 
     def __init__(self, model_path: Path) -> None:
         self.model_path = model_path
