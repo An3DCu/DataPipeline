@@ -3,8 +3,8 @@
 import pytest
 
 from datapipeline import config
-from datapipeline.cli import collect, main, missing_packs, read_scans
-from datapipeline.config import load_settings
+from datapipeline.cli import clean, collect, main, missing_packs, open_tables, read_scans
+from datapipeline.config import load_settings, mysql_settings
 
 KEYS = {"ADZUNA_APP_ID": "made-up-id", "ADZUNA_APP_KEY": "made-up-key"}
 
@@ -44,11 +44,12 @@ def test_mongodb_not_running_says_how_to_start_it(capsys):
 
 def test_run_knows_its_stages(capsys):
     with pytest.raises(SystemExit) as exit_info:
-        main(["run", "clean"])
+        main(["run", "everything"])
     assert exit_info.value.code == 2
     expected = (
-        "invalid choice: 'clean' (choose from "
-        "'collect', 'scrape', 'documents', 'scans', 'images', 'audio', 'video', 'reread')"
+        "invalid choice: 'everything' (choose from "
+        "'collect', 'scrape', 'documents', 'scans', 'images', 'audio', 'video', 'reread', "
+        "'clean')"
     )
     assert expected in capsys.readouterr().err
 
@@ -102,4 +103,30 @@ def test_a_wrong_mongodb_password_gets_its_own_message(capsys):
     assert collect(values) == 1
     assert capsys.readouterr().err == (
         "MongoDB turned the app account down. Check MONGO_APP_PASSWORD in .env.\n"
+    )
+
+
+def test_clean_needs_the_mysql_password_before_it_reaches_a_database(capsys):
+    assert clean({"MONGO_APP_PASSWORD": "made-up-password", "MONGO_PORT": "1"}) == 1
+    assert capsys.readouterr().err == (
+        "MYSQL_APP_PASSWORD is empty. Copy .env.example to .env and fill it in.\n"
+    )
+
+
+def test_mysql_not_running_says_how_to_start_it(capsys):
+    # Nothing listens on port 1.
+    settings = mysql_settings({"MYSQL_APP_PASSWORD": "made-up-password", "MYSQL_PORT": "1"})
+    assert open_tables(settings) is None
+    assert capsys.readouterr().err == (
+        "MySQL isn't answering on 127.0.0.1:1. Start it with docker compose up -d.\n"
+    )
+
+
+@pytest.mark.stores
+def test_a_wrong_mysql_password_gets_its_own_message(capsys):
+    port = load_settings().get("MYSQL_PORT", "3307")
+    settings = mysql_settings({"MYSQL_APP_PASSWORD": "not-the-password", "MYSQL_PORT": port})
+    assert open_tables(settings) is None
+    assert capsys.readouterr().err == (
+        "MySQL turned the app account down. Check MYSQL_APP_PASSWORD in .env.\n"
     )

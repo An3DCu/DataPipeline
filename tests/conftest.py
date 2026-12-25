@@ -7,8 +7,9 @@ import json
 
 import pytest
 
-from datapipeline.config import load_settings, mongo_settings
+from datapipeline.config import load_settings, mongo_settings, mysql_settings
 from datapipeline.raw.mongo import RawStore, connect
+from datapipeline.tables import mysql
 
 
 def adzuna_result(**changes):
@@ -74,6 +75,28 @@ def raw_collections(store):
         store.transcripts,
         store.frames,
     )
+
+
+def drop_test_tables(tables):
+    with tables.connection.cursor() as cursor:
+        for suffix in ("_new", "_old", ""):
+            tables._drop(cursor, suffix)
+
+
+@pytest.fixture
+def tables():
+    """Clean tables whose names start with test_. They are dropped before and after.
+
+    Compose must be running.
+    """
+    tables = mysql.CleanTables(mysql.connect(mysql_settings(load_settings())), prefix="test_")
+    drop_test_tables(tables)
+    yield tables
+    if tables.connection.open:
+        tables.connection.close()
+    tables.connection.connect()
+    drop_test_tables(tables)
+    tables.connection.close()
 
 
 @pytest.fixture

@@ -5,9 +5,11 @@ import functools
 import sys
 from pathlib import Path
 
+import pymysql
 from pymongo.errors import ConnectionFailure, OperationFailure
 
 from datapipeline import __version__
+from datapipeline.build_tables import Cleaner
 from datapipeline.collect import Collector
 from datapipeline.config import (
     SAMPLE_DOCUMENTS,
@@ -16,10 +18,12 @@ from datapipeline.config import (
     BadSetting,
     MissingSetting,
     MongoSettings,
+    MySQLSettings,
     adzuna_keys,
     load_settings,
     mongo_settings,
     monthly_call_limit,
+    mysql_settings,
     project_folder,
     tesseract_command,
 )
@@ -35,11 +39,16 @@ from datapipeline.runs import COMPLETE
 from datapipeline.scrape import Scraper
 from datapipeline.sources import audio, ocr
 from datapipeline.sources.adzuna import AdzunaClient
+from datapipeline.tables import mysql
 
-STAGES = ("collect", "scrape", "documents", "scans", "images", "audio", "video", "reread")
+STAGES = ("collect", "scrape", "documents", "scans", "images", "audio", "video", "reread", "clean")
 
 # The code MongoDB answers with when a password is wrong.
 AUTHENTICATION_FAILED = 18
+# MySQL answers with this code when a password is wrong.
+ACCESS_DENIED = 1045
+# PyMySQL's codes for a server that can't be reached or drops the login.
+NO_ANSWER = (2003, 2013)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -74,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         return read_video(load_settings())
     if args.stage == "reread":
         return reread(load_settings())
+    if args.stage == "clean":
+        return clean(load_settings())
     return collect(load_settings())
 
 
@@ -256,6 +267,24 @@ def reread(values: dict[str, str]) -> int:
     return 0 if state == COMPLETE else 1
 
 
+def clean(values: dict[str, str]) -> int:
+    """`run clean`. It reads the raw store and rebuilds the clean tables in MySQL."""
+    try:
+        mongo = mongo_settings(values)
+        settings = mysql_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    tables = open_tables(settings)
+    if tables is None:
+        return 1
+    done = Cleaner(store, tables, out=functools.partial(print, flush=True)).run()
+    return 0 if done else 1
+
+
 def missing_packs(tessdata: Path, packs: set[str]) -> str | None:
     """The line naming every pack tessdata/ lacks. None when all of them are there."""
     missing = sorted(pack for pack in packs if not (tessdata / f"{pack}.traineddata").is_file())
@@ -291,3 +320,24 @@ def open_store(mongo: MongoSettings) -> RawStore | None:
     store = RawStore(db)
     store.ensure_indexes()
     return store
+
+
+def open_tables(settings: MySQLSettings) -> mysql.CleanTables | None:
+    """The clean tables once MySQL answers. None after saying why it can't be reached."""
+    try:
+        return mysql.CleanTables(mysql.connect(settings))
+    except pymysql.OperationalError as problem:
+        if problem.args[0] == ACCESS_DENIED:
+            print(
+                "MySQL turned the app account down. Check MYSQL_APP_PASSWORD in .env.",
+                file=sys.stderr,
+            )
+        elif problem.args[0] in NO_ANSWER:
+            print(
+                f"MySQL isn't answering on {settings.host}:{settings.port}. "
+                "Start it with docker compose up -d.",
+                file=sys.stderr,
+            )
+        else:
+            raise
+        return None
