@@ -75,12 +75,13 @@ REMOTE = re.compile(rf"(?:\b({'|'.join(NOT_REMOTE)})[\s-]+)?\b(?:{'|'.join(REMOT
 
 @dataclass(frozen=True)
 class Step:
-    """One value a rule changed."""
+    """One value a rule changed. `from_id` names the copy a merged ad took the value from."""
 
     rule: str
     field: str
     before: Any
     after: Any
+    from_id: str | None = None
 
 
 @dataclass(frozen=True)
