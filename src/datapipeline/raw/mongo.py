@@ -292,16 +292,18 @@ class RawStore:
         request: dict[str, Any],
         fields: dict[str, Any],
         at: datetime,
+        read: dict[str, Any] | None = None,
+        fill_only: tuple[str, ...] = (),
     ) -> str:
         """Adds an ad or gives a stored one a sighting. Returns "new" or "seen_again".
 
         An ad seen again takes the newest values. Its sighting lists the old value of
-        every field that changed.
+        every field that changed. A field in `fill_only` never replaces a stored value.
         """
         key = ad_id(fields["source"], fields["source_id"])
         existing = self.ads.find_one({"_id": key})
         if existing is None:
-            first = sighting(run_id, page_id, sha, request, at)
+            first = sighting(run_id, page_id, sha, request, at, read=read)
             self.ads.insert_one(
                 {
                     "_id": key,
@@ -313,13 +315,21 @@ class RawStore:
                 }
             )
             return "new"
+        kept = {name: existing[name] for name in fill_only if existing.get(name) is not None}
+        fields = {**fields, **kept}
+        if read and kept:
+            used = [name for name in read.get("estimated", []) if name not in kept]
+            read = {name: value for name, value in read.items() if name != "estimated"}
+            read |= {"estimated": used} if used else {}
         changed = changed_fields(existing, fields)
         self.ads.update_one(
             {"_id": key},
             {
                 "$set": {**fields, "last_seen": run_id},
                 "$inc": {"times_seen": 1},
-                "$push": {"trail.sightings": sighting(run_id, page_id, sha, request, at, changed)},
+                "$push": {
+                    "trail.sightings": sighting(run_id, page_id, sha, request, at, changed, read)
+                },
             },
         )
         return "seen_again"

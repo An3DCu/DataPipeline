@@ -32,7 +32,8 @@ class Tally:
     seen_again: int = 0
     robots_skipped: int = 0
     gone: int = 0
-    no_posting: int = 0
+    from_html: int = 0
+    no_ad: int = 0
 
     @property
     def skipped(self) -> int:
@@ -53,8 +54,11 @@ def end_words(tally: Tally) -> str:
         words.append(f"{counted} skipped by robots.txt.")
     if tally.gone:
         words.append(f"{plural(tally.gone, 'job was', 'jobs were')} gone.")
-    if tally.no_posting:
-        words.append(f"{plural(tally.no_posting, 'page', 'pages')} had no job posting.")
+    if tally.from_html:
+        were = "was" if tally.from_html == 1 else "were"
+        words.append(f"{plural(tally.from_html, 'ad', 'ads')} {were} read from the page's HTML.")
+    if tally.no_ad:
+        words.append(f"{plural(tally.no_ad, 'page', 'pages')} gave no ad.")
     return " ".join(words)
 
 
@@ -190,13 +194,22 @@ class Scraper:
             run_id, workingnomads.SOURCE, "job", request, response.content, at
         )
         tally.pages += 1
-        posting = workingnomads.find_posting(response.content.decode("utf-8", errors="replace"))
-        if posting is None:
-            tally.no_posting += 1
+        html = response.content.decode("utf-8", errors="replace")
+        reading = workingnomads.read_job_page(html, path, at)
+        if reading is None:
+            tally.no_ad += 1
             return
-        fields = workingnomads.ad_from_posting(posting, path)
-        outcome = self.store.record_ad(run_id, page_id, sha, request, fields, at)
+        from_html = reading.read_from == workingnomads.HTML
+        read = {"read_from": reading.read_from}
+        if reading.estimated:
+            read["estimated"] = list(reading.estimated)
+        # A date worked out from the page only fills an empty one.
+        fill_only = ("posted_at",) if from_html else ()
+        outcome = self.store.record_ad(
+            run_id, page_id, sha, request, reading.fields, at, read=read, fill_only=fill_only
+        )
         tally.ads += 1
+        tally.from_html += from_html
         if outcome == "new":
             tally.new += 1
         else:

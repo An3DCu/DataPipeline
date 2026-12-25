@@ -22,8 +22,12 @@ def sighting(
     request: dict[str, Any],
     at: datetime,
     changed: dict[str, Any] | None = None,
+    read: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """One time an ad was seen. `changed` holds the old value of each field that moved."""
+    """One time an ad was seen. `changed` holds the old value of each field that moved.
+
+    `read` says how the page was read. Only sources with two ways to read one pass it.
+    """
     return {
         "run": run,
         "raw_page": raw_page,
@@ -31,6 +35,7 @@ def sighting(
         "request": dict(request),
         "at": at,
         "changed": dict(changed or {}),
+        **(read or {}),
     }
 
 
