@@ -76,8 +76,7 @@ def test_an_ad_seen_again_gets_a_sighting_with_its_old_values(store):
     assert first["changed"] == {}
     assert (second["run"], second["raw_page"], second["page_sha256"]) == ("r0002", page2, sha2)
     assert second["changed"] == {"title": "Data Engineer (m/w/d)", "salary_max": 70000.0}
-    assert ad["trail"]["steps"] == []
-    assert ad["trail"]["merged_from"] == []
+    assert ad["trail"].keys() == {"source", "sightings"}
 
 
 def test_an_unchanged_ad_seen_again_notes_no_changes(store):

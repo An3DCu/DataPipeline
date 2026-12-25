@@ -37,13 +37,11 @@ def test_a_sighting_copies_its_request():
     assert s["request"]["page"] == 4
 
 
-def test_a_new_trail_starts_with_one_sighting_and_empty_room_for_later_rounds():
+def test_a_new_trail_starts_with_one_sighting():
     first = sighting("r0001", "page-1", "ab12", REQUEST, AT)
     assert new_trail(first) == {
         "source": "adzuna",
         "sightings": [first],
-        "steps": [],
-        "merged_from": [],
     }
 
 
