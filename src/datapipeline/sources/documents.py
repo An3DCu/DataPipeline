@@ -12,6 +12,7 @@ from typing import Any
 
 from datapipeline.config import COUNTRY_NAMES
 from datapipeline.schema import AD_FIELDS
+from datapipeline.sources import pay
 from datapipeline.sources.formulas import Unsupported, sheet_value
 
 SOURCE = "document"
@@ -22,7 +23,7 @@ SNIPPET_LENGTH = 500
 # The width of the empty strip between two columns. It's a share of the page's width.
 GUTTER_SHARE = 0.04
 
-_PAY = re.compile(r"^([A-Z]{3}) ([\d,]+(?:\.\d+)?) to ([\d,]+(?:\.\d+)?)")
+_PAY = re.compile(r"([A-Z]{3}) (\d.*?) to (\d.*)")
 _LABELED = re.compile(rf"^({'|'.join(LABELS)}):\s*(.*)$")
 
 
@@ -162,7 +163,7 @@ def _pay(text: str) -> tuple[str | None, float | None, float | None]:
     if not match:
         return None, None, None
     currency, low, high = match.groups()
-    return currency, float(low.replace(",", "")), float(high.replace(",", ""))
+    return currency, pay.amounts(low)[0], pay.amounts(high)[0]
 
 
 def _contract(text: str) -> tuple[str | None, str | None]:
@@ -173,7 +174,7 @@ def _contract(text: str) -> tuple[str | None, str | None]:
 
 
 def ad_from_posting(posting: dict[str, str], file_name: str, number: int) -> dict[str, Any]:
-    """Builds the ad's 19 fields from one posting. A file has no URL and no date."""
+    """Builds the ad's fields from one posting. A file has no URL and no date."""
     location = posting.get("Location") or None
     country_name = location.rsplit(",", 1)[-1].strip().lower() if location else ""
     currency, salary_min, salary_max = _pay(posting.get("Pay", ""))
@@ -191,6 +192,7 @@ def ad_from_posting(posting: dict[str, str], file_name: str, number: int) -> dic
         "salary_max": salary_max,
         "currency": currency,
         "salary_is_estimate": False if salary_min is not None else None,
+        "salary_period": pay.period(posting.get("Pay", "")) if salary_min is not None else None,
         "contract_time": contract_time,
         "contract_type": contract_type,
     }

@@ -8,6 +8,7 @@ The store tests use collections of their own that way.
 """
 
 import json
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -46,6 +47,28 @@ def connect(settings: MongoSettings) -> Database:
         serverSelectionTimeoutMS=3000,
     )
     return client[settings.database]
+
+
+def _grouped(pairs: Iterable[tuple[str, Any]]) -> dict[str, list[Any]]:
+    groups: dict[str, list[Any]] = {}
+    for name, value in pairs:
+        groups.setdefault(name, []).append(value)
+    return groups
+
+
+def _keep_stored(
+    existing: dict[str, Any],
+    fields: dict[str, Any],
+    read: dict[str, Any] | None,
+    fill_only: tuple[str, ...],
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Puts back each stored value that a field in `fill_only` can't replace."""
+    kept = {name: existing[name] for name in fill_only if existing.get(name) is not None}
+    if read and kept:
+        used = [name for name in read.get("estimated", []) if name not in kept]
+        read = {name: value for name, value in read.items() if name != "estimated"}
+        read |= {"estimated": used} if used else {}
+    return {**fields, **kept}, read
 
 
 class RawStore:
@@ -315,12 +338,7 @@ class RawStore:
                 }
             )
             return "new"
-        kept = {name: existing[name] for name in fill_only if existing.get(name) is not None}
-        fields = {**fields, **kept}
-        if read and kept:
-            used = [name for name in read.get("estimated", []) if name not in kept]
-            read = {name: value for name, value in read.items() if name != "estimated"}
-            read |= {"estimated": used} if used else {}
+        fields, read = _keep_stored(existing, fields, read, fill_only)
         changed = changed_fields(existing, fields)
         self.ads.update_one(
             {"_id": key},
@@ -333,6 +351,55 @@ class RawStore:
             },
         )
         return "seen_again"
+
+    def has_ad(self, key: str) -> bool:
+        return self.ads.count_documents({"_id": key}, limit=1) > 0
+
+    def correct_ad(
+        self,
+        key: str,
+        run_id: str,
+        page_id: Any,
+        fields: dict[str, Any],
+        at: datetime,
+        read: dict[str, Any] | None = None,
+        fill_only: tuple[str, ...] = (),
+    ) -> bool:
+        """Gives a stored ad the values a reread found. True when one of them differs.
+
+        It isn't a sighting. The runs that saw the ad and their count stay as they are.
+        """
+        existing = self.ads.find_one({"_id": key})
+        fields, read = _keep_stored(existing, fields, read, fill_only)
+        changed = changed_fields(existing, fields)
+        if not changed:
+            return False
+        entry = {"run": run_id, "raw_page": page_id, "at": at, **(read or {}), "changed": changed}
+        self.ads.update_one({"_id": key}, {"$set": fields, "$push": {"trail.rereads": entry}})
+        return True
+
+    def note_added(
+        self, key: str, run_id: str, page_id: Any, at: datetime, read: dict[str, Any] | None
+    ) -> None:
+        """Notes in an ad's trail that a reread added it."""
+        entry = {"run": run_id, "raw_page": page_id, "at": at, **(read or {}), "added": True}
+        self.ads.update_one({"_id": key}, {"$push": {"trail.rereads": entry}})
+
+    def job_page_ids(self, source: str) -> dict[str, list[Any]]:
+        """The stored pages of each job. The oldest comes first."""
+        found = self.pages.find({"source": source, "kind": "job"}, {"request.url": True})
+        return _grouped((page["request"]["url"], page["_id"]) for page in found.sort("fetched_at"))
+
+    def file_ids(self, source: str) -> dict[str, list[Any]]:
+        """The stored readings of each file name but the unreadable ones. The oldest comes first."""
+        found = self.files.find({"source": source, "unreadable": False}, {"name": True})
+        return _grouped((file["name"], file["_id"]) for file in found.sort("read_at"))
+
+    def page(self, page_id: Any) -> dict[str, Any]:
+        return self.pages.find_one({"_id": page_id})
+
+    def file(self, file_id: Any) -> dict[str, Any]:
+        return self.files.find_one({"_id": file_id})
 
     def record_ads(
         self,

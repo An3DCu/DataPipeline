@@ -130,6 +130,7 @@ def test_every_field_comes_from_its_place():
         "salary_max": None,
         "currency": None,
         "salary_is_estimate": None,
+        "salary_period": None,
         "contract_time": "full_time",
         "contract_type": None,
         "posted_at": datetime(2026, 11, 27, 8, 46, 53, tzinfo=UTC),
@@ -292,3 +293,40 @@ def test_a_posting_date_keeps_the_milliseconds_mongodb_can_hold():
     assert ad_from_posting(fine, "/jobs/x-1")["posted_at"] == datetime(
         2026, 11, 27, 8, 46, 53, 123000, tzinfo=UTC
     )
+
+
+def salary(low=90000, high=120000.5, unit="YEAR", currency="USD"):
+    value = {"@type": "QuantitativeValue", "minValue": low, "maxValue": high, "unitText": unit}
+    return {"@type": "MonetaryAmount", "currency": currency, "value": value}
+
+
+PAY = ("salary_min", "salary_max", "currency", "salary_is_estimate", "salary_period")
+NO_PAY = (None, None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("stated", "pay"),
+    [
+        (salary(), (90000.0, 120000.5, "USD", False, "year")),
+        (salary(22, 30, "HOUR"), (22.0, 30.0, "USD", False, "hour")),
+        (salary(40000, 50000, "MONTH", "PHP"), (40000.0, 50000.0, "PHP", False, "month")),
+        (salary(500, 600, "WEEK"), (500.0, 600.0, "USD", False, None)),
+        (salary(high=None), (90000.0, None, "USD", False, "year")),
+        (salary(low=9, high=5), (9.0, 5.0, "USD", False, "year")),
+        (salary(currency=None), NO_PAY),
+        (salary(low=None, high=None), NO_PAY),
+        (None, NO_PAY),
+    ],
+)
+def test_the_pay_comes_from_the_block(stated, pay):
+    ad = ad_from_posting(posting(baseSalary=stated), "/jobs/x-1")
+    assert tuple(ad[field] for field in PAY) == pay
+
+
+def test_a_pay_row_without_a_block_behind_it_is_not_read():
+    script = f'<script type="application/ld+json">{json.dumps(posting())}</script>'
+    page = bare_page(head=script).replace(
+        row("fa-briefcase", "Senior Level"), row("fa-money", "$150 per 10-second video")
+    )
+    fields = read_job_page(page, PATH, FETCHED).fields
+    assert tuple(fields[field] for field in PAY) == NO_PAY

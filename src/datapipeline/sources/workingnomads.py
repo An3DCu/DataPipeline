@@ -24,6 +24,7 @@ _JOB_PATH = re.compile(r"^/jobs/[a-z0-9-]+-(\d+)/?$")
 
 CONTRACT_TIMES = {"FULL_TIME": "full_time", "PART_TIME": "part_time"}
 CONTRACT_TYPES = {"CONTRACTOR": "contract"}
+SALARY_PERIODS = {"YEAR": "year", "MONTH": "month", "HOUR": "hour"}
 
 # A job page lists a few facts in rows under its title. Each row has an icon of its own.
 PLACE_ICON = "fa-map-marker"
@@ -52,6 +53,15 @@ class Reading:
     fields: dict[str, Any]
     read_from: str
     estimated: tuple[str, ...] = ()
+
+    def trail_fields(self) -> dict[str, Any]:
+        """What the ad's trail keeps about this reading."""
+        read: dict[str, Any] = {"read_from": self.read_from}
+        return read | ({"estimated": list(self.estimated)} if self.estimated else {})
+
+    def fill_only(self) -> tuple[str, ...]:
+        """A date worked out from the page only fills an empty one."""
+        return ("posted_at",) if self.read_from == HTML else ()
 
 
 def job_id(path: str) -> str | None:
@@ -140,8 +150,33 @@ def _posted_at(value: Any) -> datetime | None:
     return parsed.astimezone(UTC).replace(microsecond=parsed.microsecond // 1000 * 1000)
 
 
+def _amount(value: Any) -> float | None:
+    try:
+        return float(value)
+    except TypeError, ValueError:
+        return None
+
+
+def _pay(posting: dict[str, Any]) -> dict[str, Any]:
+    """The pay a block states. Pay without a currency is left out."""
+    salary = posting.get("baseSalary")
+    value = salary.get("value") if isinstance(salary, dict) else None
+    if not isinstance(value, dict) or not salary.get("currency"):
+        return {}
+    low, high = _amount(value.get("minValue")), _amount(value.get("maxValue"))
+    if low is None and high is None:
+        return {}
+    return {
+        "salary_min": low,
+        "salary_max": high,
+        "currency": salary["currency"],
+        "salary_is_estimate": False,
+        "salary_period": SALARY_PERIODS.get(value.get("unitText")),
+    }
+
+
 def ad_from_posting(posting: dict[str, Any], path: str, place: str | None = None) -> dict[str, Any]:
-    """Builds the ad's 19 fields from a page's JobPosting block.
+    """Builds the ad's fields from a page's JobPosting block.
 
     `place` is the page's own row. The block's regions stand in when the page has none.
     """
@@ -162,6 +197,7 @@ def ad_from_posting(posting: dict[str, Any], path: str, place: str | None = None
         "contract_type": CONTRACT_TYPES.get(employment),
         "posted_at": _posted_at(posting.get("datePosted")),
         "url": SITE + path,
+        **_pay(posting),
     }
     return {field: ad.get(field) for field in AD_FIELDS}
 

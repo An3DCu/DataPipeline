@@ -7,7 +7,8 @@ from datapipeline.config import CURRENCIES
 
 SOURCE = "adzuna"
 
-# Every ad carries every one of these fields. A value Adzuna didn't send is None.
+# Every ad read now carries every one of these fields. A value the source didn't send is None.
+# Ads stored before salary_period existed can lack it.
 AD_FIELDS = (
     "source",
     "source_id",
@@ -24,6 +25,8 @@ AD_FIELDS = (
     "salary_max",
     "currency",
     "salary_is_estimate",
+    # year, month or hour. Adzuna never says which.
+    "salary_period",
     "contract_time",
     "contract_type",
     "posted_at",

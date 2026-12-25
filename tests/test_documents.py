@@ -112,7 +112,7 @@ def test_a_formula_the_evaluator_does_not_know_is_counted_and_left_empty():
     assert document.rows[0][4] is None
 
 
-def test_a_posting_becomes_the_19_fields():
+def test_a_posting_fills_the_ads_fields():
     posting = {
         "title": "Logistics Planner",
         "Company": "Zorza Freight",
@@ -139,6 +139,7 @@ def test_a_posting_becomes_the_19_fields():
         "salary_max": 150000.0,
         "currency": "PLN",
         "salary_is_estimate": False,
+        "salary_period": "year",
         "contract_time": "full_time",
         "contract_type": "permanent",
         "posted_at": None,
@@ -164,3 +165,35 @@ def test_a_place_outside_the_8_gets_no_code_and_no_pay_means_no_estimate_flag():
     ad = ad_from_posting({"title": "T", "Location": "Brussels, Belgium"}, "f.pdf", 2)
     assert (ad["country"], ad["location"]) == (None, "Brussels, Belgium")
     assert (ad["salary_min"], ad["currency"], ad["salary_is_estimate"]) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("line", "period"),
+    [
+        ("EUR 3,000 to 3,500 a month", "month"),
+        ("EUR 20 to 25 an hour", "hour"),
+        ("EUR 45,000 to 52,000", None),
+    ],
+)
+def test_the_period_is_read_beside_the_pay(line, period):
+    ad = ad_from_posting({"title": "Planner", "Pay": line}, "a.docx", 1)
+    assert ad["salary_period"] == period
+
+
+def test_a_posting_without_pay_has_no_period():
+    ad = ad_from_posting({"title": "Planner", "Pay": "good pay, twice a year"}, "a.docx", 1)
+    assert (ad["salary_min"], ad["salary_period"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("line", "low", "high"),
+    [
+        ("EUR 12,50 to 14,00 an hour", 12.5, 14.0),
+        ("EUR 12.50 to 14.75 an hour", 12.5, 14.75),
+        ("PLN 1,250,000 to 1.300.000 a year", 1250000.0, 1300000.0),
+        ("GBP 60000 to 75000", 60000.0, 75000.0),
+    ],
+)
+def test_documents_read_numbers_like_the_scans(line, low, high):
+    ad = ad_from_posting({"title": "Planner", "Pay": line}, "a.docx", 1)
+    assert (ad["salary_min"], ad["salary_max"]) == (low, high)

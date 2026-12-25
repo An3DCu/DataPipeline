@@ -13,7 +13,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from datapipeline.config import TESSDATA, load_settings, tesseract_command
-from datapipeline.sources import ocr
+from datapipeline.sources import ocr, scan_ads
 
 pytestmark = pytest.mark.ocr
 
@@ -110,3 +110,27 @@ def test_pdf_pages_render_and_read_in_order():
     assert [page.number for page in pages] == [1, 2]
     assert pages[0].text.startswith("Customer Success Manager")
     assert pages[1].text.startswith("What you bring")
+
+
+# The pay each sample's line states. It was worked out from the line in make_scans.py.
+SAMPLE_PAY = {
+    "flyer-1-eng.jpg": (30000.0, 34000.0, "GBP", "year"),
+    "flyer-2-deu.jpg": (1400.0, 1700.0, "EUR", "month"),
+    "flyer-3-nld.jpg": (3800.0, 4600.0, "EUR", "month"),
+    "flyer-4-fra.jpg": (36000.0, 42000.0, "EUR", "year"),
+    "flyer-5-pol.jpg": (7000.0, 8500.0, "PLN", "month"),
+    "flyer-6-ita.jpg": (34000.0, 40000.0, "EUR", "year"),
+    "posting-scan-eng.pdf": (70000.0, 85000.0, "USD", "year"),
+}
+
+
+@pytest.mark.parametrize("name", SAMPLE_PAY)
+def test_each_sample_scan_gives_its_ad(name):
+    script = load_script()
+    drawn = script.FLYERS[name][2] if name in script.FLYERS else script.POSTING_PAGES[0]
+    kind, language = ocr.KINDS[Path(name).suffix], ocr.language_for(name)
+    pages = ocr.read(kind, (SCANS / name).read_bytes(), language, ocr.tesseract_page)
+    ad = scan_ads.ad_from_text("\n\n".join(page.text for page in pages), name)
+    assert [ad["title"], ad["company"], ad["location"]] == drawn[:3]
+    pay = tuple(ad[field] for field in ("salary_min", "salary_max", "currency", "salary_period"))
+    assert pay == SAMPLE_PAY[name]
