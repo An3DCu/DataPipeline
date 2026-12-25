@@ -10,6 +10,7 @@ from datapipeline.config import (
     load_settings,
     mongo_settings,
     monthly_call_limit,
+    mysql_settings,
     read_env_file,
     tesseract_command,
 )
@@ -75,6 +76,19 @@ def test_the_password_never_shows_in_the_printed_settings():
     settings = mongo_settings({"MONGO_APP_PASSWORD": "secret-value"})
     assert "secret-value" not in repr(settings)
     assert "secret-value" not in str(settings)
+
+
+def test_mysql_settings_follow_the_same_rules():
+    with pytest.raises(MissingSetting, match="MYSQL_APP_PASSWORD"):
+        mysql_settings({})
+    settings = mysql_settings({"MYSQL_APP_PASSWORD": "secret-value"})
+    assert (settings.host, settings.port, settings.user, settings.database) == (
+        "127.0.0.1",
+        3307,
+        "datapipeline",
+        "datapipeline",
+    )
+    assert "secret-value" not in repr(settings)
 
 
 def test_the_monthly_limit_reads_a_whole_number():

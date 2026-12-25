@@ -1,0 +1,106 @@
+"""Loads the clean tables into MySQL.
+
+New tables are filled beside the old ones. One statement then swaps their names. A rebuild that
+fails before the swap leaves the old tables as they were.
+"""
+
+import contextlib
+from collections.abc import Mapping, Sequence
+
+import pymysql
+from pymysql.connections import Connection
+
+from datapipeline.config import MySQLSettings
+from datapipeline.tables.schema import TABLES
+
+NEW = "_new"
+OLD = "_old"
+BATCH = 1000
+
+
+class AlreadyRunning(Exception):
+    """Another rebuild holds the lock."""
+
+
+def connect(settings: MySQLSettings) -> Connection:
+    """Opens the pipeline's database with the app account."""
+    return pymysql.connect(
+        host=settings.host,
+        port=settings.port,
+        user=settings.user,
+        password=settings.password,
+        database=settings.database,
+        charset="utf8mb4",
+        connect_timeout=3,
+    )
+
+
+class CleanTables:
+    """The tables' names start with `prefix`. The store tests use one of their own."""
+
+    def __init__(self, connection: Connection, prefix: str = "") -> None:
+        self.connection = connection
+        self.prefix = prefix
+
+    def _name(self, table: str, suffix: str = "") -> str:
+        return f"`{self.prefix}{table}{suffix}`"
+
+    def rebuild(self, rows: Mapping[str, Sequence[tuple]]) -> None:
+        """Replaces all five tables. What a failed rebuild left behind goes first."""
+        with self.connection.cursor() as cursor:
+            lock = f"{self.connection.db.decode()}.{self.prefix}clean"
+            cursor.execute("SELECT GET_LOCK(%s, 0)", (lock,))
+            if cursor.fetchone() != (1,):
+                raise AlreadyRunning
+            try:
+                self._drop(cursor, NEW)
+                self._drop(cursor, OLD)
+                for table in TABLES:
+                    self._create(cursor, table)
+                    self._fill(cursor, table, rows[table])
+                self.connection.commit()
+                self._swap(cursor)
+            except BaseException:
+                self._release(cursor, lock)
+                raise
+            # The new tables are in place. Nothing from here on may count as a failure.
+            with contextlib.suppress(pymysql.MySQLError, KeyboardInterrupt):
+                # The next rebuild drops an old table that stays.
+                self._drop(cursor, OLD)
+            with contextlib.suppress(KeyboardInterrupt):
+                self._release(cursor, lock)
+
+    def _release(self, cursor, lock: str) -> None:
+        # A lost connection has let go of the lock already.
+        with contextlib.suppress(pymysql.MySQLError):
+            cursor.execute("SELECT RELEASE_LOCK(%s)", (lock,))
+
+    def _drop(self, cursor, suffix: str) -> None:
+        for table in reversed(TABLES):
+            cursor.execute(f"DROP TABLE IF EXISTS {self._name(table, suffix)}")
+
+    def _create(self, cursor, table: str) -> None:
+        columns = TABLES[table].format(p=self.prefix, s=NEW)
+        cursor.execute(
+            f"CREATE TABLE {self._name(table, NEW)} ({columns}) "
+            "ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs"
+        )
+
+    def _fill(self, cursor, table: str, rows: Sequence[tuple]) -> None:
+        for start in range(0, len(rows), BATCH):
+            batch = rows[start : start + BATCH]
+            marks = ", ".join(["%s"] * len(batch[0]))
+            # The table's name comes from TABLES. Every value goes through a mark.
+            insert = f"INSERT INTO {self._name(table, NEW)} VALUES ({marks})"  # noqa: S608
+            cursor.executemany(insert, batch)
+
+    def _swap(self, cursor) -> None:
+        cursor.execute("SHOW TABLES")
+        there = {name for (name,) in cursor.fetchall()}
+        moves = [
+            f"{self._name(table)} TO {self._name(table, OLD)}"
+            for table in TABLES
+            if f"{self.prefix}{table}" in there
+        ]
+        moves += [f"{self._name(table, NEW)} TO {self._name(table)}" for table in TABLES]
+        cursor.execute("RENAME TABLE " + ", ".join(moves))
