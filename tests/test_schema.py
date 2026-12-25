@@ -24,6 +24,7 @@ def test_every_field_comes_from_its_place(result):
         "salary_max": 70000.0,
         "currency": "EUR",
         "salary_is_estimate": True,
+        "salary_period": None,
         "contract_time": "full_time",
         "contract_type": "permanent",
         "posted_at": datetime(2026, 11, 28, 9, 12, tzinfo=UTC),

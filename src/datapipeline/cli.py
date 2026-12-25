@@ -30,12 +30,13 @@ from datapipeline.read_documents import DocumentReader
 from datapipeline.read_images import ImageReader
 from datapipeline.read_scans import ScanReader
 from datapipeline.read_video import VideoReader
+from datapipeline.reread import Rereader
 from datapipeline.runs import COMPLETE
 from datapipeline.scrape import Scraper
 from datapipeline.sources import audio, ocr
 from datapipeline.sources.adzuna import AdzunaClient
 
-STAGES = ("collect", "scrape", "documents", "scans", "images", "audio", "video")
+STAGES = ("collect", "scrape", "documents", "scans", "images", "audio", "video", "reread")
 
 # The code MongoDB answers with when a password is wrong.
 AUTHENTICATION_FAILED = 18
@@ -71,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
         return read_audio(load_settings())
     if args.stage == "video":
         return read_video(load_settings())
+    if args.stage == "reread":
+        return reread(load_settings())
     return collect(load_settings())
 
 
@@ -235,6 +238,21 @@ def read_video(values: dict[str, str]) -> int:
         out=out,
         ready=lambda: model_problem(model_path, model, shown_model),
     ).run()
+    return 0 if state == COMPLETE else 1
+
+
+def reread(values: dict[str, str]) -> int:
+    """`run reread`. It reads the raw store only."""
+    try:
+        mongo = mongo_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    out = functools.partial(print, flush=True)
+    state = Rereader(store, out=out).run()
     return 0 if state == COMPLETE else 1
 
 

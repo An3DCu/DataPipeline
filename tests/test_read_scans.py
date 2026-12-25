@@ -59,17 +59,24 @@ def test_the_seven_samples_give_a_table(store):
     assert lines == [
         "Reading run r0001: 7 scans in samples/scans.",
         "",
-        "file                  language  pages  words  confidence",
-        "flyer-1-eng.jpg       eng           1      4        95.0",
-        "flyer-2-deu.jpg       deu           1      4        95.0",
-        "flyer-3-nld.jpg       nld           1      4        95.0",
-        "flyer-4-fra.jpg       fra           1      4        95.0",
-        "flyer-5-pol.jpg       pol           1      4        95.0",
-        "flyer-6-ita.jpg       ita           1      4        72.5",
-        "posting-scan-eng.pdf  eng           2      8        95.0",
-        "all                                 8     32",
+        "file                  language  pages  words  confidence  ad",
+        "flyer-1-eng.jpg       eng           1      4        95.0  none",
+        "flyer-2-deu.jpg       deu           1      4        95.0  none",
+        "flyer-3-nld.jpg       nld           1      4        95.0  none",
+        "flyer-4-fra.jpg       fra           1      4        95.0  none",
+        "flyer-5-pol.jpg       pol           1      4        95.0  none",
+        "flyer-6-ita.jpg       ita           1      4        72.5  none",
+        "posting-scan-eng.pdf  eng           2      8        95.0  none",
+        "all                                 8     32              0 new, 0 seen again",
         "",
         "flyer-6-ita.jpg page 1 has low confidence (72.5).",
+        "flyer-1-eng.jpg gave no ad.",
+        "flyer-2-deu.jpg gave no ad.",
+        "flyer-3-nld.jpg gave no ad.",
+        "flyer-4-fra.jpg gave no ad.",
+        "flyer-5-pol.jpg gave no ad.",
+        "flyer-6-ita.jpg gave no ad.",
+        "posting-scan-eng.pdf gave no ad.",
         "",
         "The batch is complete. 1 page had low confidence.",
     ]
@@ -127,10 +134,11 @@ def test_others_broken_big_and_unnamed_files(store, tmp_path, monkeypatch):
     assert lines == [
         "Reading run r0001: 3 scans in inbox.",
         "",
-        "file               language  pages  words  confidence",
-        "capital.png        all six       1      4        95.0",
-        "all                              1      4",
+        "file               language  pages  words  confidence  ad",
+        "capital.png        all six       1      4        95.0  none",
+        "all                              1      4              0 new, 0 seen again",
         "",
+        "capital.png gave no ad.",
         "broken-eng.png couldn't be read.",
         "poster-deu.png has over 10,000 pixels. It wasn't read.",
         "",
@@ -180,3 +188,39 @@ def test_tesseract_cmd_pointing_nowhere_stops_before_a_run(store, tmp_path, caps
         f"Tesseract didn't answer at {tmp_path / 'tesseract.exe'}. Check TESSERACT_CMD in .env.\n"
     )
     assert store.runs.count_documents({}) == 0
+
+
+FLYER = """Planista transportu (K/M)
+Zorza Freight
+Gdańsk, Polska
+Zorza Freight przewozi towary.
+Wynagrodzenie: od 7 000 do 8 500 PLN miesięcznie"""
+
+
+def test_a_scan_gives_an_ad_once_and_then_a_sighting(store, tmp_path):
+    (tmp_path / "flyer-pol.png").write_bytes(png())
+    lines = []
+    for confidence in (95.0, 61.0):
+        answer = ocr.Reading(FLYER, confidence, 17)
+        lines.clear()
+        machine = ScanReader(
+            store, tmp_path, "inbox", lambda *_, a=answer: a, out=lines.append, now=lambda: NOW
+        )
+        assert machine.run() == COMPLETE
+        if confidence == 95.0:
+            assert lines[2:5] == [
+                "file               language  pages  words  confidence  ad",
+                "flyer-pol.png      pol           1     17        95.0  new",
+                "all                              1     17              1 new, 0 seen again",
+            ]
+    assert lines[3:5] == [
+        "flyer-pol.png      pol           1     17        61.0  again",
+        "all                              1     17              0 new, 1 seen again",
+    ]
+    ad = store.ads.find_one({"_id": "scan:flyer-pol.png"})
+    assert (ad["title"], ad["country"]) == ("Planista transportu (K/M)", "pl")
+    assert (ad["first_seen"], ad["last_seen"], ad["times_seen"]) == ("r0001", "r0002", 2)
+    sightings = ad["trail"]["sightings"]
+    assert [sighting.get("low_confidence") for sighting in sightings] == [None, True]
+    assert sightings[0]["request"] == {"file": "flyer-pol.png"}
+    assert sightings[0]["raw_page"] == store.files.find_one({"run": "r0001"})["_id"]

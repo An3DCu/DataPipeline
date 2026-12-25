@@ -200,13 +200,15 @@ class Scraper:
             tally.no_ad += 1
             return
         from_html = reading.read_from == workingnomads.HTML
-        read = {"read_from": reading.read_from}
-        if reading.estimated:
-            read["estimated"] = list(reading.estimated)
-        # A date worked out from the page only fills an empty one.
-        fill_only = ("posted_at",) if from_html else ()
         outcome = self.store.record_ad(
-            run_id, page_id, sha, request, reading.fields, at, read=read, fill_only=fill_only
+            run_id,
+            page_id,
+            sha,
+            request,
+            reading.fields,
+            at,
+            read=reading.trail_fields(),
+            fill_only=reading.fill_only(),
         )
         tally.ads += 1
         tally.from_html += from_html

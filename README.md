@@ -137,24 +137,24 @@ The batch is complete.
 uv run datapipeline run scans
 ```
 
-`run scans` reads the PNG, JPEG, TIFF and PDF files in `samples/scans`. `--folder` names another folder. The part of a file's name after its last hyphen picks the language pack. `flyer-2-deu.jpg` reads with the German pack. A name without one of the six codes reads with all six. Each scan is kept with its text. Scans don't become ads yet.
+`run scans` reads the PNG, JPEG, TIFF and PDF files in `samples/scans`. `--folder` names another folder. The part of a file's name after its last hyphen picks the language pack. `flyer-2-deu.jpg` reads with the German pack. A name without one of the six codes reads with all six. Each scan is kept with its text. Each scan gives an ad.
 
 Each page is straightened first. My code tries every angle from -10 to 10 degrees in quarter steps. It keeps the angle where the lines run level. Tesseract then turns the page black and white with its Sauvola method. That method picks a threshold for each part of the page. Faded ink stays readable where one threshold for the whole page loses it. Each page keeps the mean confidence of its words. A page with a confidence under 80 is flagged and named in the summary. `uv run python scripts/make_scans.py` draws the samples again.
 
-On Tesseract 5.4.0 the samples printed this:
+On Tesseract 5.4.0 the samples printed this in an empty store:
 
 ```text
-Reading run r0007: 7 scans in samples/scans.
+Reading run r0001: 7 scans in samples/scans.
 
-file                  language  pages  words  confidence
-flyer-1-eng.jpg       eng           1     41        95.1
-flyer-2-deu.jpg       deu           1     36        95.0
-flyer-3-nld.jpg       nld           1     34        92.4
-flyer-4-fra.jpg       fra           1     46        94.7
-flyer-5-pol.jpg       pol           1     40        95.4
-flyer-6-ita.jpg       ita           1     39        84.8
-posting-scan-eng.pdf  eng           2     66        95.7
-all                                 8    302
+file                  language  pages  words  confidence  ad
+flyer-1-eng.jpg       eng           1     41        95.1  new
+flyer-2-deu.jpg       deu           1     36        95.0  new
+flyer-3-nld.jpg       nld           1     34        92.4  new
+flyer-4-fra.jpg       fra           1     46        94.7  new
+flyer-5-pol.jpg       pol           1     40        95.4  new
+flyer-6-ita.jpg       ita           1     39        84.8  new
+posting-scan-eng.pdf  eng           2     66        95.7  new
+all                                 8    302              7 new, 0 seen again
 
 The batch is complete.
 ```

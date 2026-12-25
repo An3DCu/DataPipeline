@@ -10,7 +10,7 @@ from datapipeline.collect import plural
 from datapipeline.raw.mongo import RawStore
 from datapipeline.read_documents import MAX_FILE_MB
 from datapipeline.runs import COMPLETE
-from datapipeline.sources import ocr
+from datapipeline.sources import ocr, scan_ads
 
 KIND_NAMES = "PNG, JPEG, TIFF or PDF"
 
@@ -20,6 +20,7 @@ class Row:
     name: str
     language: str
     pages: list[ocr.Page]
+    ad: str
 
 
 def shown_language(language: str) -> str:
@@ -32,17 +33,20 @@ def table_lines(rows: list[Row]) -> list[str]:
     A file's confidence is its lowest page. Long names widen the first column.
     """
     width = max([19, *(len(row.name) + 2 for row in rows)])
-    lines = [f"{'file':<{width}}{'language':<10}{'pages':>5}{'words':>7}{'confidence':>12}"]
+    lines = [f"{'file':<{width}}{'language':<10}{'pages':>5}{'words':>7}{'confidence':>12}  ad"]
     for row in rows:
         words = sum(page.words for page in row.pages)
         lowest = min(page.confidence for page in row.pages)
         lines.append(
             f"{row.name:<{width}}{shown_language(row.language):<10}"
-            f"{len(row.pages):>5}{words:>7,}{lowest:>12.1f}"
+            f"{len(row.pages):>5}{words:>7,}{lowest:>12.1f}  {row.ad}"
         )
     pages = sum(len(row.pages) for row in rows)
     words = sum(page.words for row in rows for page in row.pages)
-    lines.append(f"{'all':<{width}}{'':<10}{pages:>5}{words:>7,}")
+    new, again = (sum(row.ad == kind for row in rows) for kind in ("new", "again"))
+    lines.append(
+        f"{'all':<{width}}{'':<10}{pages:>5}{words:>7,}{'':>12}  {new:,} new, {again:,} seen again"
+    )
     return lines
 
 
@@ -137,8 +141,19 @@ class ScanReader:
                 continue
             text = "\n\n".join(page.text for page in pages)
             extra = {"language": language, "pages": [page.as_dict() for page in pages]}
-            self.store.save_file(run_id, ocr.SOURCE, path.name, kind, body, text, self.now(), extra)
-            rows.append(Row(path.name, language, pages))
+            at = self.now()
+            file_id, sha = self.store.save_file(
+                run_id, ocr.SOURCE, path.name, kind, body, text, at, extra
+            )
+            fields = scan_ads.ad_from_text(text, path.name)
+            ad = "none"
+            if fields is not None:
+                low_page = any(page.low_confidence for page in pages)
+                read = {"low_confidence": True} if low_page else None
+                request = {"file": path.name}
+                outcome = self.store.record_ad(run_id, file_id, sha, request, fields, at, read=read)
+                ad = "new" if outcome == "new" else "again"
+            rows.append(Row(path.name, language, pages, ad))
 
         for line in table_lines(rows):
             self.out(line)
@@ -146,11 +161,14 @@ class ScanReader:
         low = [(row.name, page) for row in rows for page in row.pages if page.low_confidence]
         for name, page in low:
             self.out(f"{name} page {page.number} has low confidence ({page.confidence:.1f}).")
+        no_ad = [row.name for row in rows if row.ad == "none"]
+        for name in no_ad:
+            self.out(f"{name} gave no ad.")
         for name in unreadable:
             self.out(f"{name} couldn't be read.")
         for name, reason in too_big:
             self.out(f"{name} {reason}. It wasn't read.")
-        if low or unreadable or too_big:
+        if low or no_ad or unreadable or too_big:
             self.out("")
         self.store.finish_run(run_id, COMPLETE, self.now())
         self.out(end_words(len(low), skipped, len(unreadable), len(too_big)))
