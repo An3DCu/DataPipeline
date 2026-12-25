@@ -1,6 +1,6 @@
 """The trail an ad keeps.
 
-It holds every sighting. The cleaning stage adds its steps and merged copies.
+It holds every sighting. The clean ad keeps the steps of the cleaning rules.
 """
 
 import hashlib
@@ -40,8 +40,5 @@ def sighting(
 
 
 def new_trail(first: dict[str, Any], source: str = SOURCE) -> dict[str, Any]:
-    """A trail that starts with its first sighting.
-
-    The cleaning stage fills steps and merged_from.
-    """
-    return {"source": source, "sightings": [first], "steps": [], "merged_from": []}
+    """A trail that starts with its first sighting."""
+    return {"source": source, "sightings": [first]}
