@@ -35,6 +35,16 @@ def job_page(title, region="Germany"):
     return f"<html><head>{script}</head><body><h1>{title}</h1></body></html>".encode()
 
 
+def bare_page(title, posted):
+    """A job page with no JobPosting block."""
+    return f"""<html><head>
+<meta property="og:title" content="[Remote Job] {title} at Acme Remote | Working Nomads">
+</head><body><h1>{title}</h1><div class="jd-meta-lines">
+<div class="jd-meta-line"><i class="fa fa-map-marker"></i>Germany</div>
+<div class="jd-meta-line"><i class="fa fa-calendar"></i>{posted}</div></div>
+<a href="/job/go/2000001/">Apply</a></body></html>""".encode()
+
+
 def listing(*paths):
     links = "".join(f'<a href="{path}">job</a>' for path in paths)
     return f"<html><body>{links}<a href='/job/go/9/'>apply</a></body></html>"
@@ -119,7 +129,7 @@ def test_a_complete_crawl_keeps_robots_the_listing_and_each_page(store):
         "pages    ads    new  seen again  skipped",
         "    2      1      1           0        1",
         "",
-        "The batch is complete. 1 job was gone. 1 page had no job posting.",
+        "The batch is complete. 1 job was gone. 1 page gave no ad.",
     ]
     assert sleeps == [5.0, 5.0, 5.0]
     assert render.asked == [(AGENT, 200, 20, 5.0)]
@@ -272,3 +282,61 @@ def test_a_run_stored_without_a_source_counts_as_adzuna(store):
     )
     assert store.unfinished_run()["_id"] == "r0001"
     assert store.unfinished_run("workingnomads") is None
+
+
+def test_an_ad_read_from_html_says_so_in_its_trail(store):
+    site = FakeSite(
+        pages={
+            A: [Answer(200, bare_page("Data Engineer", "Posted 5 hours ago"))],
+            B: [Answer(200, bare_page("Sales Lead", "Posted 3 weeks ago"))],
+            C: [Answer(200, job_page("Old Job"))],
+        }
+    )
+    machine, lines, _ = scraper(store, site, browser(listing(A, B, C)))
+    assert machine.run() == COMPLETE
+    assert lines[-3:] == [
+        "    3      3      3           0        0",
+        "",
+        "The batch is complete. 2 ads were read from the page's HTML.",
+    ]
+    seen = {ad["title"]: (ad["posted_at"], ad["trail"]["sightings"][0]) for ad in store.ads.find()}
+    date, first = seen["Data Engineer"]
+    assert date == datetime(2026, 12, 4, 4, 0, tzinfo=UTC)
+    assert (first["read_from"], first["estimated"]) == ("html", ["posted_at"])
+    date, first = seen["Sales Lead"]
+    assert date is None
+    assert (first["read_from"], "estimated" in first) == ("html", False)
+    assert (seen["Old Job"][1]["read_from"], "estimated" in seen["Old Job"][1]) == ("block", False)
+    assert not any("/job/go/" in url for url, _, _ in site.asked)
+
+
+def test_one_ad_from_html_is_counted_in_the_singular(store):
+    site = FakeSite(pages={A: [Answer(200, bare_page("Data Engineer", "Posted 1 hour ago"))]})
+    machine, lines, _ = scraper(store, site, browser(listing(A)))
+    machine.run()
+    assert lines[-1] == "The batch is complete. 1 ad was read from the page's HTML."
+
+
+def test_a_date_from_html_never_replaces_one_the_ad_has(store):
+    crawls = [
+        bare_page("Data Engineer", "Posted 5 hours ago"),
+        bare_page("Data Engineer", "Posted 2 days ago"),
+        bare_page("Data Engineer", "Posted 3 weeks ago"),
+        job_page("Data Engineer"),
+        bare_page("Data Engineer", "Posted 1 hour ago"),
+    ]
+    site = FakeSite(pages={A: [Answer(200, page) for page in crawls]})
+    dates = []
+    for _ in crawls:
+        machine, _, _ = scraper(store, site, browser(listing(A)))
+        machine.run()
+        dates.append(store.ads.find_one()["posted_at"])
+    estimate = datetime(2026, 12, 4, 4, 0, tzinfo=UTC)
+    stated = datetime(2026, 11, 27, 9, 46, 53, tzinfo=UTC)
+    assert dates == [estimate, estimate, estimate, stated, stated]
+    sightings = store.ads.find_one()["trail"]["sightings"]
+    changed = ["posted_at" in sighting["changed"] for sighting in sightings]
+    assert changed == [False, False, False, True, False]
+    assert sightings[3]["changed"]["posted_at"] == estimate
+    # Only the first sighting's estimate is the ad's date.
+    assert [sighting.get("estimated") for sighting in sightings] == [["posted_at"]] + [None] * 4

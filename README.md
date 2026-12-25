@@ -106,7 +106,7 @@ pages    ads    new  seen again  skipped
 The batch is complete. 94 pages had no job posting.
 ```
 
-Working Nomads leaves the JobPosting block off some job pages. The scraper reads only that block. Those pages give no ad.
+That run left out the 94 pages without a JobPosting block. The scraper now reads such pages from their HTML.
 
 #### Documents
 
