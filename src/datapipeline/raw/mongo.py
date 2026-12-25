@@ -352,6 +352,10 @@ class RawStore:
         )
         return "seen_again"
 
+    def all_ads(self) -> list[dict[str, Any]]:
+        """Every raw ad with its trail."""
+        return list(self.ads.find())
+
     def has_ad(self, key: str) -> bool:
         return self.ads.count_documents({"_id": key}, limit=1) > 0
 

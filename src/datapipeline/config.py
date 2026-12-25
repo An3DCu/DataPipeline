@@ -219,6 +219,37 @@ def mongo_settings(values: dict[str, str]) -> MongoSettings:
     )
 
 
+@dataclass(frozen=True)
+class MySQLSettings:
+    host: str
+    port: int
+    user: str
+    password: str
+    database: str
+
+    def __repr__(self) -> str:
+        # The password never reaches a log, an error or a traceback.
+        return (
+            f"MySQLSettings(host={self.host!r}, port={self.port}, user={self.user!r}, "
+            f"database={self.database!r})"
+        )
+
+
+def mysql_settings(values: dict[str, str]) -> MySQLSettings:
+    password = values.get("MYSQL_APP_PASSWORD", "")
+    if not password:
+        raise MissingSetting(
+            "MYSQL_APP_PASSWORD is empty. Copy .env.example to .env and fill it in."
+        )
+    return MySQLSettings(
+        host="127.0.0.1",
+        port=int(values.get("MYSQL_PORT") or 3307),
+        user=APP_USER,
+        password=password,
+        database=DATABASE,
+    )
+
+
 def tesseract_command(values: dict[str, str]) -> str:
     """TESSERACT_CMD when it's set. Otherwise the tesseract found on PATH."""
     command = values.get("TESSERACT_CMD", "").strip()
