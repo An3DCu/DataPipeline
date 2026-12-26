@@ -5,7 +5,8 @@ fails before the swap leaves the old tables as they were.
 """
 
 import contextlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import NamedTuple
 
 import pymysql
 from pymysql.connections import Connection
@@ -16,6 +17,8 @@ from datapipeline.tables.schema import TABLES
 NEW = "_new"
 OLD = "_old"
 BATCH = 1000
+# Where the clean ad's id stands in a row of ad_copies.
+AD_ID = 1
 
 
 class AlreadyRunning(Exception):
@@ -35,6 +38,14 @@ def connect(settings: MySQLSettings) -> Connection:
     )
 
 
+class NewRows(NamedTuple):
+    """What the new tables hold before the swap. MongoDB's copy is compared with it."""
+
+    ads: Sequence[tuple]
+    copies: Sequence[str]
+    skills: Sequence[tuple[str, str]]
+
+
 class CleanTables:
     """The tables' names start with `prefix`. The store tests use one of their own."""
 
@@ -45,8 +56,17 @@ class CleanTables:
     def _name(self, table: str, suffix: str = "") -> str:
         return f"`{self.prefix}{table}{suffix}`"
 
-    def rebuild(self, rows: Mapping[str, Sequence[tuple]]) -> None:
-        """Replaces all five tables. What a failed rebuild left behind goes first."""
+    def rebuild(
+        self,
+        rows: Mapping[str, Sequence[tuple]],
+        before_swap: Callable[[NewRows], None] = lambda new: None,
+        after_swap: Callable[[], None] = lambda: None,
+    ) -> None:
+        """Replaces all five tables. What a failed rebuild left behind goes first.
+
+        `before_swap` can still stop the rebuild with an exception. `after_swap` can't undo it.
+        Both run while no other rebuild can.
+        """
         with self.connection.cursor() as cursor:
             lock = f"{self.connection.db.decode()}.{self.prefix}clean"
             cursor.execute("SELECT GET_LOCK(%s, 0)", (lock,))
@@ -59,16 +79,28 @@ class CleanTables:
                     self._create(cursor, table)
                     self._fill(cursor, table, rows[table])
                 self.connection.commit()
+                before_swap(self._new_rows(cursor))
                 self._swap(cursor)
             except BaseException:
                 self._release(cursor, lock)
                 raise
-            # The new tables are in place. Nothing from here on may count as a failure.
-            with contextlib.suppress(pymysql.MySQLError, KeyboardInterrupt):
-                # The next rebuild drops an old table that stays.
-                self._drop(cursor, OLD)
-            with contextlib.suppress(KeyboardInterrupt):
-                self._release(cursor, lock)
+            # The new tables are in place. Nothing MySQL does from here on may count as a failure.
+            try:
+                after_swap()
+            finally:
+                with contextlib.suppress(pymysql.MySQLError, KeyboardInterrupt):
+                    # The next rebuild drops an old table that stays.
+                    self._drop(cursor, OLD)
+                with contextlib.suppress(KeyboardInterrupt):
+                    self._release(cursor, lock)
+
+    def _new_rows(self, cursor) -> NewRows:
+        cursor.execute(f"TABLE {self._name('ads', NEW)}")
+        ads = cursor.fetchall()
+        cursor.execute(f"TABLE {self._name('ad_copies', NEW)}")
+        copies = [row[AD_ID] for row in cursor.fetchall()]
+        cursor.execute(f"TABLE {self._name('ad_skills', NEW)}")
+        return NewRows(ads, copies, [row[:2] for row in cursor.fetchall()])
 
     def _release(self, cursor, lock: str) -> None:
         # A lost connection has let go of the lock already.

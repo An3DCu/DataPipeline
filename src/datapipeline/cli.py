@@ -9,9 +9,11 @@ import pymysql
 from pymongo.errors import ConnectionFailure, OperationFailure
 
 from datapipeline import __version__
+from datapipeline.analytics.clean_ads import CleanAds
 from datapipeline.build_tables import Cleaner
 from datapipeline.collect import Collector
 from datapipeline.config import (
+    COUNTRIES,
     SAMPLE_DOCUMENTS,
     SAMPLE_SCANS,
     TESSDATA,
@@ -37,11 +39,23 @@ from datapipeline.read_video import VideoReader
 from datapipeline.reread import Rereader
 from datapipeline.runs import COMPLETE
 from datapipeline.scrape import Scraper
+from datapipeline.show_market import Market
 from datapipeline.sources import audio, ocr
 from datapipeline.sources.adzuna import AdzunaClient
 from datapipeline.tables import mysql
 
-STAGES = ("collect", "scrape", "documents", "scans", "images", "audio", "video", "reread", "clean")
+STAGES = (
+    "collect",
+    "scrape",
+    "documents",
+    "scans",
+    "images",
+    "audio",
+    "video",
+    "reread",
+    "clean",
+    "market",
+)
 
 # The code MongoDB answers with when a password is wrong.
 AUTHENTICATION_FAILED = 18
@@ -63,12 +77,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     run.add_argument("stage", choices=STAGES)
     run.add_argument("--folder", help="The folder run documents or run scans reads.")
+    run.add_argument("--country", choices=COUNTRIES, help="The country run market shows.")
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()
         return 0
     if args.folder is not None and args.stage not in ("documents", "scans"):
         run.error("--folder only goes with run documents and run scans.")
+    if args.country is not None and args.stage != "market":
+        run.error("--country only goes with run market.")
     if args.stage == "scrape":
         return scrape(load_settings())
     if args.stage == "documents":
@@ -85,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
         return reread(load_settings())
     if args.stage == "clean":
         return clean(load_settings())
+    if args.stage == "market":
+        return show_market(load_settings(), args.country)
     return collect(load_settings())
 
 
@@ -268,7 +287,7 @@ def reread(values: dict[str, str]) -> int:
 
 
 def clean(values: dict[str, str]) -> int:
-    """`run clean`. It reads the raw store and rebuilds the clean tables in MySQL."""
+    """`run clean`. It reads the raw store and rebuilds the clean tables and clean.ads."""
     try:
         mongo = mongo_settings(values)
         settings = mysql_settings(values)
@@ -281,8 +300,23 @@ def clean(values: dict[str, str]) -> int:
     tables = open_tables(settings)
     if tables is None:
         return 1
-    done = Cleaner(store, tables, out=functools.partial(print, flush=True)).run()
+    out = functools.partial(print, flush=True)
+    done = Cleaner(store, tables, CleanAds(store.ads.database), out=out).run()
     return 0 if done else 1
+
+
+def show_market(values: dict[str, str], country: str | None) -> int:
+    """`run market`. It reads clean.ads and the raw pages in MongoDB."""
+    try:
+        mongo = mongo_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    out = functools.partial(print, flush=True)
+    return 0 if Market(store, CleanAds(store.ads.database), out=out).run(country) else 1
 
 
 def missing_packs(tessdata: Path, packs: set[str]) -> str | None:
