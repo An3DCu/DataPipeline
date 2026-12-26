@@ -163,3 +163,34 @@ def test_a_run_without_a_source_is_adzunas(store):
     store.finish_run(run, COMPLETE, FIRST)
     store.runs.update_one({"_id": run}, {"$unset": {"source": ""}})
     assert store.last_complete_runs() == {"adzuna": run}
+
+
+def test_what_the_search_index_reads(store, clean_ads):
+    run = store.start_run(FIRST)
+    assert store.run_days() == {run: f"{FIRST:%Y-%m-%d}"}
+    store.finish_run(run, COMPLETE, SECOND)
+    assert store.run_days() == {run: f"{SECOND:%Y-%m-%d}"}
+    parts = [("video", "Two", 0.0), ("video", "One", 60.0), ("audio", "One", 0.0)]
+    parts.append(("video", "One", 0.0))
+    store.transcripts.insert_many({"source": s, "title": t, "start": at} for s, t, at in parts)
+    assert [(p["title"], p["start"]) for p in store.film_parts()] == [
+        ("One", 0.0),
+        ("One", 60.0),
+        ("Two", 0.0),
+    ]
+    store.files.insert_many({"source": s, "manifest": {"title": s}} for s in ("image", "video"))
+    assert [photo["manifest"]["title"] for photo in store.photos()] == ["image"]
+
+
+def test_every_rebuild_gives_clean_ads_another_stamp(clean_ads):
+    assert clean_ads.stamp() == ""
+    stamps = []
+    for _ in range(2):
+        clean_ads.fill([{"_id": "adzuna:1"}])
+        clean_ads.swap()
+        stamps.append(clean_ads.stamp())
+    assert "" not in stamps
+    assert stamps[0] != stamps[1]
+    clean_ads.fill([{"_id": "adzuna:2"}])
+    clean_ads.discard()
+    assert clean_ads.stamp() == stamps[1]

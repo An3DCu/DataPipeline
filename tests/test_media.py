@@ -69,11 +69,11 @@ def fetcher(tmp_path, site):
     return Fetcher(tmp_path, session=site, out=lines.append, sleep=waits.append), lines, waits
 
 
-def test_the_committed_manifest_lists_16_files():
+def test_the_committed_manifest_lists_18_files():
     entries = read_manifest(ROOT / MANIFEST)
     kinds = [e.kind for e in entries]
     assert (kinds.count("image"), kinds.count("audio"), kinds.count("video")) == (7, 4, 4)
-    assert kinds.count("model") == 1
+    assert (kinds.count("model"), kinds.count("search")) == (1, 2)
     assert {e.license for e in entries} == {"PD", "CC0", "MIT"}
     for e in entries:
         assert re.fullmatch(r"[0-9a-f]{40}", e.sha1)

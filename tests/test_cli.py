@@ -58,7 +58,7 @@ def test_run_knows_its_stages(capsys):
     expected = (
         "invalid choice: 'everything' (choose from "
         "'collect', 'scrape', 'documents', 'scans', 'images', 'audio', 'video', 'reread', "
-        "'clean', 'market', 'archive')"
+        "'clean', 'market', 'archive', 'index')"
     )
     assert expected in capsys.readouterr().err
 

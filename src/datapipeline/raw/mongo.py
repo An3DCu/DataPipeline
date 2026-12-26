@@ -370,6 +370,21 @@ class RawStore:
         """Every raw ad with its trail."""
         return list(self.ads.find())
 
+    def run_days(self) -> dict[str, str]:
+        """The day each run ended. A run without an end counts with the day it started."""
+        found = self.runs.find({}, {"started_at": True, "finished_at": True})
+        return {run["_id"]: f"{run['finished_at'] or run['started_at']:%Y-%m-%d}" for run in found}
+
+    def film_parts(self) -> list[dict[str, Any]]:
+        """What the films say in parts of about a minute. The MP3s say the same and stay out."""
+        order = [("title", ASCENDING), ("start", ASCENDING), ("_id", ASCENDING)]
+        return list(self.transcripts.find({"source": "video"}).sort(order))
+
+    def photos(self) -> list[dict[str, Any]]:
+        """Every photo's entry in the manifest."""
+        order = [("manifest.title", ASCENDING), ("_id", ASCENDING)]
+        return list(self.files.find({"source": "image"}, {"manifest": True}).sort(order))
+
     def last_complete_runs(self) -> dict[str, str]:
         """The last complete sweep and the last complete crawl under the name of their source.
 

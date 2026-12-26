@@ -17,12 +17,13 @@ from datapipeline.collect import plural, wait_before_retry
 from datapipeline.config import SCRAPER_USER_AGENT
 
 MANIFEST = Path("media") / "manifest.toml"
-KINDS = ("image", "audio", "video", "model")
+KINDS = ("image", "audio", "video", "model", "search")
 FOLDERS = {
     "image": Path("media") / "images",
     "audio": Path("media") / "audio",
     "video": Path("media") / "video",
     "model": Path("models"),
+    "search": Path("models"),
 }
 # The folder names the fetch prints.
 SHOWN_FOLDERS = {
@@ -30,6 +31,7 @@ SHOWN_FOLDERS = {
     "audio": "media/audio",
     "video": "media/video",
     "model": "models/",
+    "search": "models/",
 }
 
 PACE_SECONDS = 5.0
