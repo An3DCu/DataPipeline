@@ -3,8 +3,17 @@
 import pytest
 
 from datapipeline import config
-from datapipeline.cli import clean, collect, main, missing_packs, open_tables, read_scans
-from datapipeline.config import load_settings, mysql_settings
+from datapipeline.cli import (
+    archive,
+    clean,
+    collect,
+    main,
+    missing_packs,
+    open_archive,
+    open_tables,
+    read_scans,
+)
+from datapipeline.config import archive_settings, load_settings, mysql_settings
 
 KEYS = {"ADZUNA_APP_ID": "made-up-id", "ADZUNA_APP_KEY": "made-up-key"}
 
@@ -49,7 +58,7 @@ def test_run_knows_its_stages(capsys):
     expected = (
         "invalid choice: 'everything' (choose from "
         "'collect', 'scrape', 'documents', 'scans', 'images', 'audio', 'video', 'reread', "
-        "'clean', 'market')"
+        "'clean', 'market', 'archive')"
     )
     assert expected in capsys.readouterr().err
 
@@ -136,4 +145,40 @@ def test_a_wrong_mysql_password_gets_its_own_message(capsys):
     assert open_tables(settings) is None
     assert capsys.readouterr().err == (
         "MySQL turned the app account down. Check MYSQL_APP_PASSWORD in .env.\n"
+    )
+
+
+@pytest.mark.parametrize("name", ["ARCHIVE_ACCESS_KEY", "ARCHIVE_SECRET_KEY"])
+def test_the_archive_needs_both_keys(capsys, name):
+    values = {"MONGO_APP_PASSWORD": "made-up-password", "MONGO_PORT": "1"}
+    keys = {"ARCHIVE_ACCESS_KEY": "made-up-key", "ARCHIVE_SECRET_KEY": "made-up-secret"}
+    assert archive(values | keys | {name: ""}) == 1
+    assert capsys.readouterr().err == (
+        f"{name} is empty. Copy .env.example to .env and fill it in.\n"
+    )
+
+
+KEYS_AND_PORT = {
+    "ARCHIVE_ACCESS_KEY": "made-up-key",
+    "ARCHIVE_SECRET_KEY": "made-up-secret",
+    "ARCHIVE_PORT": "1",
+}
+
+
+def test_the_archive_not_running_says_how_to_start_it(capsys):
+    # Nothing listens on port 1.
+    assert open_archive(archive_settings(KEYS_AND_PORT)) is None
+    assert capsys.readouterr().err == (
+        "The archive isn't answering on 127.0.0.1:1. Start it with docker compose up -d.\n"
+    )
+
+
+@pytest.mark.stores
+@pytest.mark.parametrize("wrong", ["ARCHIVE_ACCESS_KEY", "ARCHIVE_SECRET_KEY"])
+def test_a_wrong_archive_key_gets_its_own_message(capsys, wrong):
+    values = load_settings() | {wrong: "not-the-key"}
+    assert open_archive(archive_settings(values)) is None
+    assert capsys.readouterr().err == (
+        "The archive turned the keys down. "
+        "Check ARCHIVE_ACCESS_KEY and ARCHIVE_SECRET_KEY in .env.\n"
     )

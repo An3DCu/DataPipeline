@@ -6,6 +6,7 @@ from datapipeline import config
 from datapipeline.config import (
     BadSetting,
     MissingSetting,
+    archive_settings,
     find_env_file,
     load_settings,
     mongo_settings,
@@ -89,6 +90,16 @@ def test_mysql_settings_follow_the_same_rules():
         "datapipeline",
     )
     assert "secret-value" not in repr(settings)
+
+
+def test_archive_settings_need_both_keys_and_hide_them():
+    keys = {"ARCHIVE_ACCESS_KEY": "made-up-key", "ARCHIVE_SECRET_KEY": "made-up-secret"}
+    for name in keys:
+        with pytest.raises(MissingSetting, match=name):
+            archive_settings(keys | {name: ""})
+    settings = archive_settings(keys)
+    assert (settings.host, settings.port) == ("127.0.0.1", 7071)
+    assert "made-up" not in repr(settings)
 
 
 def test_the_monthly_limit_reads_a_whole_number():

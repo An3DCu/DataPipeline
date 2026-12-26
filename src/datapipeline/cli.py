@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pymysql
+from botocore.exceptions import BotoCoreError, ClientError
 from pymongo.errors import ConnectionFailure, OperationFailure
 
 from datapipeline import __version__
@@ -17,11 +18,13 @@ from datapipeline.config import (
     SAMPLE_DOCUMENTS,
     SAMPLE_SCANS,
     TESSDATA,
+    ArchiveSettings,
     BadSetting,
     MissingSetting,
     MongoSettings,
     MySQLSettings,
     adzuna_keys,
+    archive_settings,
     load_settings,
     mongo_settings,
     monthly_call_limit,
@@ -29,7 +32,9 @@ from datapipeline.config import (
     project_folder,
     tesseract_command,
 )
+from datapipeline.fill_archive import Archiver
 from datapipeline.media import FOLDERS, MANIFEST, read_manifest
+from datapipeline.raw import s3
 from datapipeline.raw.mongo import RawStore, connect
 from datapipeline.read_audio import AudioReader, model_problem
 from datapipeline.read_documents import DocumentReader
@@ -55,6 +60,7 @@ STAGES = (
     "reread",
     "clean",
     "market",
+    "archive",
 )
 
 # The code MongoDB answers with when a password is wrong.
@@ -63,6 +69,8 @@ AUTHENTICATION_FAILED = 18
 ACCESS_DENIED = 1045
 # PyMySQL's codes for a server that can't be reached or drops the login.
 NO_ANSWER = (2003, 2013)
+# The archive answers with one of these when a key is wrong.
+WRONG_KEYS = ("InvalidAccessKeyId", "SignatureDoesNotMatch", "AccessDenied")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -104,6 +112,8 @@ def main(argv: list[str] | None = None) -> int:
         return clean(load_settings())
     if args.stage == "market":
         return show_market(load_settings(), args.country)
+    if args.stage == "archive":
+        return archive(load_settings())
     return collect(load_settings())
 
 
@@ -319,6 +329,23 @@ def show_market(values: dict[str, str], country: str | None) -> int:
     return 0 if Market(store, CleanAds(store.ads.database), out=out).run(country) else 1
 
 
+def archive(values: dict[str, str]) -> int:
+    """`run archive`. It reads the raw store and copies its pages and files."""
+    try:
+        mongo = mongo_settings(values)
+        settings = archive_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    place = open_archive(settings)
+    if place is None:
+        return 1
+    return 0 if Archiver(store, place, out=functools.partial(print, flush=True)).run() else 1
+
+
 def missing_packs(tessdata: Path, packs: set[str]) -> str | None:
     """The line naming every pack tessdata/ lacks. None when all of them are there."""
     missing = sorted(pack for pack in packs if not (tessdata / f"{pack}.traineddata").is_file())
@@ -375,3 +402,27 @@ def open_tables(settings: MySQLSettings) -> mysql.CleanTables | None:
         else:
             raise
         return None
+
+
+def open_archive(settings: ArchiveSettings) -> s3.Archive | None:
+    """The archive once it answers. None after saying why it can't be reached."""
+    client = s3.connect(settings)
+    try:
+        client.list_buckets()
+    except BotoCoreError:
+        print(
+            f"The archive isn't answering on {settings.host}:{settings.port}. "
+            "Start it with docker compose up -d.",
+            file=sys.stderr,
+        )
+        return None
+    except ClientError as problem:
+        if problem.response["Error"]["Code"] not in WRONG_KEYS:
+            raise
+        print(
+            "The archive turned the keys down. "
+            "Check ARCHIVE_ACCESS_KEY and ARCHIVE_SECRET_KEY in .env.",
+            file=sys.stderr,
+        )
+        return None
+    return s3.Archive(client)

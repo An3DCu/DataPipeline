@@ -1,7 +1,7 @@
-# The two databases. Python runs on this machine and talks to them.
-#   docker compose up -d     starts both
-#   docker compose down      stops both and keeps the data
-# Both answer only on this machine (127.0.0.1). Passwords come from .env. Compose won't start without them.
+# The two databases and the archive. Python runs on this machine and talks to them.
+#   docker compose up -d     starts all three
+#   docker compose down      stops all three and keeps the data
+# They answer only on this machine (127.0.0.1). Passwords and keys come from .env. Compose won't start without them.
 name: datapipeline
 
 services:
@@ -39,6 +39,27 @@ services:
       timeout: 5s
       retries: 20
 
+  # An S3 store over a plain folder. Root has no extra rights in it and only the data can be written.
+  archive:
+    image: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+    command: ["--port", ":7070", "--health", "/health", "--quiet", "posix", "/data"]
+    environment:
+      ROOT_ACCESS_KEY: ${ARCHIVE_ACCESS_KEY:?Set ARCHIVE_ACCESS_KEY in .env}
+      ROOT_SECRET_KEY: ${ARCHIVE_SECRET_KEY:?Set ARCHIVE_SECRET_KEY in .env}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    ports:
+      - "127.0.0.1:${ARCHIVE_PORT:-7071}:7070"
+    volumes:
+      - archive-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
 volumes:
   mongo-data:
   mysql-data:
+  archive-data:

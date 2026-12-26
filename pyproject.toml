@@ -10,6 +10,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "av==19.0.2",
     "beautifulsoup4==4.15.0",
+    "boto3==1.44.15",
     "defusedxml==0.7.1",
     "lxml==6.1.3",
     "numpy==2.5.5",
@@ -60,7 +61,7 @@ line-ending = "lf"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers -m \"not stores and not ocr and not whisper\""
 markers = [
-    "stores: needs the Compose databases running.",
+    "stores: needs the databases and the archive from Compose running.",
     "ocr: needs Tesseract and the packs in tessdata/.",
     "whisper: needs the whisper.cpp model, the MP3s and the films.",
 ]
