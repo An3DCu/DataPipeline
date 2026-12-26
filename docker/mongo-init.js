@@ -1,4 +1,4 @@
-// Runs once, when the MongoDB volume is new.
+// Runs once on a new MongoDB volume.
 // It makes the account the pipeline logs in with. That account can read and write the datapipeline database only.
 db.getSiblingDB("datapipeline").createUser({
   user: "datapipeline",

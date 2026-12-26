@@ -385,7 +385,7 @@ The first runs the unit tests on hand-built data and the samples. The second run
 
 ## Credits and license
 
-- The job ads come from the [Adzuna API](https://developer.adzuna.com/).
+- The job ads, the counts and the pay come from [The Adzuna API](https://www.adzuna.co.uk/).
 - No Adzuna data is in this repo.
 - Everyone collects with their own key.
 - Job pages come from [Working Nomads](https://www.workingnomads.com/).

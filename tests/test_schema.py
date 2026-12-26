@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime
 
+import pytest
+
 from conftest import adzuna_result
 from datapipeline.schema import AD_FIELDS, ad_from_adzuna, ad_id, changed_fields
 
@@ -100,3 +102,44 @@ def test_a_new_country_is_noted_with_the_old_one(result):
 def test_nothing_changed_gives_nothing(result):
     ad = ad_from_adzuna(result, "de", "it-jobs")
     assert changed_fields(ad, dict(ad)) == {}
+
+
+LINK = "https://www.adzuna.de/land/ad/4000000001?se=FIRST&utm_medium=api&utm_source=made-up&v=AB12"
+
+
+def changed_link(old, new, source="adzuna"):
+    return changed_fields({"source": source, "url": old}, {"source": source, "url": new})
+
+
+def test_a_link_with_only_a_new_se_is_not_noted():
+    assert changed_link(LINK, LINK.replace("se=FIRST", "se=SECOND")) == {}
+    assert changed_link(LINK, LINK.replace("se=FIRST&", "")) == {}
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        LINK.replace("v=AB12", "v=CD34"),
+        LINK.replace("/land/ad/", "/details/"),
+        LINK.replace("adzuna.de", "adzuna.at"),
+        LINK.replace("se=FIRST", "se=SECOND").replace("v=AB12", "v=CD34"),
+        None,
+    ],
+)
+def test_a_link_that_differs_elsewhere_is_noted_in_full(new):
+    assert changed_link(LINK, new) == {"url": LINK}
+
+
+def test_a_link_that_appears_is_noted():
+    assert changed_link(None, LINK) == {"url": None}
+
+
+def test_a_part_that_only_ends_in_se_counts():
+    old = "https://www.adzuna.de/details/1?base=1&se=FIRST"
+    assert changed_link(old, old.replace("base=1", "base=2")) == {"url": old}
+
+
+def test_other_sources_links_are_compared_as_they_are():
+    old = "https://www.workingnomads.com/jobs/made-up-1?se=FIRST"
+    new = old.replace("FIRST", "SECOND")
+    assert changed_link(old, new, "workingnomads") == {"url": old}

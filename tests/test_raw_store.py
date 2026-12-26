@@ -91,6 +91,18 @@ def test_an_unchanged_ad_seen_again_notes_no_changes(store):
     assert store.ads.count_documents({}) == 1
 
 
+def test_a_new_se_updates_the_link_and_notes_no_change(store):
+    link = "https://www.adzuna.de/land/ad/4000000001?se={}&v=AB12"
+    for at, se in ((FIRST, "FIRST"), (SECOND, "SECOND")):
+        run = store.start_run(at)
+        body = adzuna_page([adzuna_result(redirect_url=link.format(se))])
+        page, sha, parsed = store.save_page(run, REQUEST, body, at)
+        store.record_ads(run, page, sha, REQUEST, parsed["results"], at)
+    ad = store.ads.find_one({"_id": "adzuna:4000000001"})
+    assert ad["url"] == link.format("SECOND")
+    assert [s["changed"] for s in ad["trail"]["sightings"]] == [{}, {}]
+
+
 def test_calls_count_in_their_own_utc_month(store):
     new_year = datetime(2027, 1, 1, tzinfo=UTC)
     store.record_call("r0001", REQUEST, 200, datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC))
