@@ -49,7 +49,7 @@ def test_run_knows_its_stages(capsys):
     expected = (
         "invalid choice: 'everything' (choose from "
         "'collect', 'scrape', 'documents', 'scans', 'images', 'audio', 'video', 'reread', "
-        "'clean')"
+        "'clean', 'market')"
     )
     assert expected in capsys.readouterr().err
 
@@ -59,6 +59,13 @@ def test_folder_goes_only_with_documents_and_scans(capsys):
         main(["run", "collect", "--folder", "somewhere"])
     assert exit_info.value.code == 2
     assert "--folder only goes with run documents and run scans." in capsys.readouterr().err
+
+
+def test_country_goes_only_with_market(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["run", "clean", "--country", "de"])
+    assert exit_info.value.code == 2
+    assert "--country only goes with run market." in capsys.readouterr().err
 
 
 def test_one_missing_pack_is_named(tmp_path):

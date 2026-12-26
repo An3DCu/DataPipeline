@@ -119,5 +119,11 @@ def test_the_region_sits_under_the_country():
     assert rows(ad(1, **COUNTRY))["ads"][0]["region"] is None
 
 
+def test_values_are_rounded_to_what_mysql_keeps():
+    (row,) = rows(ad(1, lat=53.5510864, lon=10.0, **pay(30000.333, 40000.0)))["ads"]
+    assert (row["lat"], row["lon"]) == (53.551086, 10.0)
+    assert (row["pay_min"], row["pay_max"]) == (30000.33, 40000.0)
+
+
 def test_no_ads_give_five_empty_tables():
     assert table_rows([], []) == {name: [] for name in TABLES}

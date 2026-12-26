@@ -99,6 +99,9 @@ AD_COLUMNS = (
     "source",
 )
 
+# The decimals MySQL keeps. Both stores get the rounded value. Otherwise they'd differ.
+DECIMALS = {"pay_min": 2, "pay_max": 2, "lat": 6, "lon": 6}
+
 
 def region(area: list[str] | None) -> str | None:
     """The entry right under the country in Adzuna's area."""
@@ -135,6 +138,9 @@ def table_rows(ads: Iterable[CleanAd], dropped: Iterable[Dropped]) -> dict[str, 
     for clean in ads:
         values = {**clean.ad, "region": region(clean.ad["area"])}
         values["posted_at"] = utc(values["posted_at"])
+        for name, places in DECIMALS.items():
+            if values[name] is not None:
+                values[name] = round(values[name], places)
         fields = (values[column] for column in AD_COLUMNS)
         rows["ads"].append((clean.id, *fields, clean.first_run, clean.last_run))
         for copy in clean.copies:

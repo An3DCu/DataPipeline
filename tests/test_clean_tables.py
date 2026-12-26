@@ -68,9 +68,9 @@ def test_every_row_arrives_with_its_values(tables):
     assert found["dropped_ads"] == [("adzuna:3", "adzuna", "no_company")]
 
 
-def test_an_ad_can_be_followed_from_its_raw_record_to_its_clean_row(store, tables):
+def test_an_ad_can_be_followed_from_its_raw_record_to_its_clean_row(store, tables, clean_ads):
     store.ads.insert_many([dict(one) for one in ADS])
-    assert Cleaner(store, tables, out=[].append).run()
+    assert Cleaner(store, tables, clean_ads, out=[].append).run()
     raw = store.ads.find_one({"_id": "adzuna:2"})
     ((ad_id, reason),) = query(
         tables, "SELECT ad_id, merged_by FROM test_ad_copies WHERE raw_id = %s", raw["_id"]
@@ -102,7 +102,7 @@ def test_a_rebuild_replaces_every_old_row(tables):
     assert dump(tables)["dropped_ads"] == []
 
 
-def test_a_rebuild_that_fails_leaves_the_old_tables(tables):
+def test_a_rebuild_that_fails_leaves_the_old_tables(tables, clean_ads):
     rebuild(tables)
     before = dump(tables)
     lines = []
@@ -111,7 +111,7 @@ def test_a_rebuild_that_fails_leaves_the_old_tables(tables):
         def all_ads(self):
             return [ad(8), ad(9, location="x" * 256)]
 
-    assert not Cleaner(Raw(), tables, out=lines.append).run()
+    assert not Cleaner(Raw(), tables, clean_ads, out=lines.append).run()
     assert lines[-1] == (
         "MySQL stopped the rebuild with error 1406. The clean tables stay as they were."
     )
@@ -135,6 +135,20 @@ def test_stopping_by_hand_leaves_the_old_tables(tables, monkeypatch):
     assert dump(tables) == before
     rebuild(tables, [ad(9)])
     assert names(tables) == ALL
+
+
+def test_the_new_rows_can_stop_the_swap(tables):
+    rebuild(tables)
+    before, seen = dump(tables), []
+
+    def refuse(new):
+        seen.append((new.ads[0][0], new.copies, new.skills))
+        raise ValueError
+
+    with pytest.raises(ValueError):
+        tables.rebuild(table_rows(*merge([ad(9, snippet="Java")])), refuse)
+    assert seen == [("adzuna:9", ["adzuna:9"], [("adzuna:9", "Java")])]
+    assert dump(tables) == before
 
 
 def test_stopping_by_hand_after_the_swap_still_counts_as_rebuilt(tables, monkeypatch):

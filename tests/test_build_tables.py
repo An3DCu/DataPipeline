@@ -2,9 +2,10 @@
 
 import pymysql
 import pytest
+from pymongo.errors import AutoReconnect
 
 from datapipeline.build_tables import Cleaner
-from datapipeline.tables.mysql import AlreadyRunning
+from datapipeline.tables.mysql import AlreadyRunning, NewRows
 from test_clean_merge import ad, board
 
 
@@ -17,19 +18,47 @@ class Raw:
 
 
 class Tables:
-    def __init__(self, problem=None):
+    """Gives the rows back as MySQL would. `changed` spoils the first ad's title."""
+
+    def __init__(self, problem=None, changed=False):
         self.problem = problem
+        self.changed = changed
         self.rows = None
 
-    def rebuild(self, rows):
+    def rebuild(self, rows, before_swap, after_swap):
         if self.problem:
             raise self.problem
+        ads = [list(row) for row in rows["ads"]]
+        if self.changed:
+            ads[0][1] = "Another title"
+        copies = [row[1] for row in rows["ad_copies"]]
+        before_swap(NewRows(ads, copies, [row[:2] for row in rows["ad_skills"]]))
         self.rows = rows
+        after_swap()
 
 
-def run(raw, tables):
+class Mongo:
+    def __init__(self, fill=None, swap=None):
+        self.problems = {"fill": fill, "swap": swap}
+        self.ads = None
+
+    def fill(self, ads):
+        if self.problems["fill"]:
+            raise self.problems["fill"]
+        return ads
+
+    def discard(self):
+        pass
+
+    def swap(self):
+        if self.problems["swap"]:
+            raise self.problems["swap"]
+        self.ads = True
+
+
+def run(raw, tables, mongo=None):
     lines = []
-    return Cleaner(raw, tables, out=lines.append).run(), lines
+    return Cleaner(raw, tables, mongo or Mongo(), out=lines.append).run(), lines
 
 
 def test_the_summary_counts_every_raw_ad_once():
@@ -55,6 +84,7 @@ def test_the_summary_counts_every_raw_ad_once():
         "ad_skills           1",
         "dropped_ads         1",
         "",
+        "clean.ads holds the same 2 ads.",
         "The clean tables are rebuilt.",
     ]
     assert [len(rows) for rows in tables.rows.values()] == [2, 3, 2, 1, 1]
@@ -83,3 +113,29 @@ def test_a_problem_says_that_nothing_changed(problem, line):
     done, lines = run(Raw(ad(1)), Tables(problem))
     assert not done
     assert lines[1:] == [f"{line} The clean tables stay as they were."]
+
+
+def test_a_difference_between_the_stores_stops_the_swap():
+    tables, mongo = Tables(changed=True), Mongo()
+    done, lines = run(Raw(ad(1), ad(2, title="Koch")), tables, mongo)
+    assert not done
+    assert lines[1:] == ["clean.ads and MySQL differ in 1 ad. The clean tables stay as they were."]
+    assert (tables.rows, mongo.ads) == (None, None)
+
+
+def test_mongodb_failing_before_the_swap_changes_nothing():
+    tables = Tables()
+    done, lines = run(Raw(ad(1)), tables, Mongo(fill=AutoReconnect("made up")))
+    assert not done
+    assert lines[1:] == ["MongoDB stopped the rebuild. The clean tables stay as they were."]
+    assert tables.rows is None
+
+
+@pytest.mark.parametrize("problem", [AutoReconnect("made up"), KeyboardInterrupt()])
+def test_a_failure_between_the_two_swaps_is_named(problem):
+    done, lines = run(Raw(ad(1)), Tables(), Mongo(swap=problem))
+    assert not done
+    assert lines[1:] == [
+        "MySQL has the new tables and clean.ads still holds the old ads. "
+        "Run datapipeline run clean again."
+    ]

@@ -7,6 +7,7 @@ import json
 
 import pytest
 
+from datapipeline.analytics.clean_ads import CleanAds
 from datapipeline.config import load_settings, mongo_settings, mysql_settings
 from datapipeline.raw.mongo import RawStore, connect
 from datapipeline.tables import mysql
@@ -97,6 +98,20 @@ def tables():
     tables.connection.connect()
     drop_test_tables(tables)
     tables.connection.close()
+
+
+@pytest.fixture
+def clean_ads():
+    """clean.ads under the name test.clean.ads. It's dropped before and after.
+
+    Compose must be running.
+    """
+    clean = CleanAds(connect(mongo_settings(load_settings())), prefix="test.clean")
+    for collection in (clean.ads, clean.new):
+        collection.drop()
+    yield clean
+    for collection in (clean.ads, clean.new):
+        collection.drop()
 
 
 @pytest.fixture
