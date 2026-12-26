@@ -68,4 +68,4 @@ markers = [
 
 [tool.uv]
 # Nothing published in the two weeks before the pins were chosen.
-exclude-newer = "2026-12-11T00:00:00Z"
+exclude-newer = "2026-12-12T00:00:00Z"

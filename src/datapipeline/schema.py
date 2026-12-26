@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from datapipeline.config import CURRENCIES
 
@@ -101,6 +102,25 @@ def ad_from_adzuna(result: dict[str, Any], country: str, requested_category: str
     return {field: ad.get(field) for field in AD_FIELDS}
 
 
+def _without_se(link: str | None) -> str | None:
+    """An Adzuna link without its `se` part. Its value is new in every answer that has one."""
+    if not link:
+        return link
+    parts = urlsplit(link)
+    query = "&".join(part for part in parts.query.split("&") if not part.startswith("se="))
+    return urlunsplit(parts._replace(query=query))
+
+
 def changed_fields(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
-    """The tracked fields whose value differs. Each maps to its old value."""
-    return {field: old.get(field) for field in TRACKED_FIELDS if old.get(field) != new.get(field)}
+    """The tracked fields whose value differs. Each maps to its old value.
+
+    Adzuna's links are compared without their `se` part.
+    """
+    changed = {f: old.get(f) for f in TRACKED_FIELDS if old.get(f) != new.get(f)}
+    if (
+        "url" in changed
+        and new.get("source") == SOURCE
+        and _without_se(old.get("url")) == _without_se(new.get("url"))
+    ):
+        del changed["url"]
+    return changed
