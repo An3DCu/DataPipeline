@@ -96,7 +96,7 @@ def test_a_file_is_fetched_and_checked(tmp_path):
     url, sent = site.requests[0]
     assert sent["headers"] == {"User-Agent": SCRAPER_USER_AGENT}
     assert sent["timeout"] == 30
-    assert SCRAPER_USER_AGENT.startswith("DataPipeline/0.3 ")
+    assert SCRAPER_USER_AGENT.startswith("DataPipeline/0.4 ")
 
 
 def test_a_file_in_place_is_kept_without_a_request(tmp_path):
