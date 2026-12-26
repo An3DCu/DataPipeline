@@ -47,12 +47,9 @@ class Market:
 
     def run(self, country: str | None = None) -> bool:
         """False when there are no clean ads or when an older version built them."""
-        ad = self.clean.ads.find_one()
-        if ad is None:
-            self.out("There are no clean ads yet. Run datapipeline run clean first.")
-            return False
-        if "newest_run" not in ad:
-            self.out("clean.ads was built by an older version. Run datapipeline run clean again.")
+        problem = self.clean.problem()
+        if problem:
+            self.out(problem)
             return False
         if country is None:
             self._countries()

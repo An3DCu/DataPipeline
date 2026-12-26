@@ -1,4 +1,4 @@
-"""Fetches the media files and the whisper.cpp model listed in media/manifest.toml.
+"""Fetches the media files and the models listed in media/manifest.toml.
 
 Each file is checked against the sha1 its source lists and the sha256 in the manifest.
 A file already in place with both hashes right is kept.
@@ -19,8 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="get_media.py",
-        description="Fetches the media files and the whisper.cpp model listed in "
-        "media/manifest.toml.",
+        description="Fetches the media files and the models listed in media/manifest.toml.",
     )
     parser.add_argument("--kind", choices=KINDS, help="Fetches only this kind of file.")
     args = parser.parse_args(argv)

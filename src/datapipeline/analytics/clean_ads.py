@@ -52,6 +52,20 @@ class CleanAds:
         self.ads = db[f"{prefix}.ads"]
         self.new = db[f"{prefix}.ads_new"]
 
+    def problem(self) -> str | None:
+        """The words when run clean has to run first. None when the ads can be used."""
+        ad = self.ads.find_one()
+        if ad is None:
+            return "There are no clean ads yet. Run datapipeline run clean first."
+        if "newest_run" not in ad:
+            return "clean.ads was built by an older version. Run datapipeline run clean again."
+        return None
+
+    def stamp(self) -> str:
+        """MongoDB's own id for clean.ads. Every rebuild gives it a new one."""
+        found = self.ads.database.list_collections(filter={"name": self.ads.name})
+        return next((one["info"]["uuid"].hex() for one in found), "")
+
     def fill(self, ads: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
         """Writes the new ads beside the old ones and reads them back."""
         self.new.drop()

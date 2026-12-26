@@ -27,7 +27,7 @@ Copy-Item .env.example .env
 
 `get_tessdata.py` fetches the six language packs. They come to 58 MB. It checks each pack's hash.
 
-`get_media.py` fetches the 7 photos, the 4 soundtracks, the 4 films and the whisper.cpp model. They come to 716 MB. It checks each file's hash. Git ignores the fetched files. The fetch took about 4 minutes.
+`get_media.py` fetches the 7 photos, the 4 soundtracks, the 4 films, the whisper.cpp model and the search model. They come to about 1.2 GB. It checks each file's hash. Git ignores the fetched files. The fetch took about 4 minutes before the search model joined.
 
 On macOS or Linux, the last line is `cp .env.example .env`.
 
@@ -376,6 +376,55 @@ Every file was read back and has its hash.
 The archive is complete.
 ```
 
+#### The search index
+
+```powershell
+uv run datapipeline run index
+```
+
+`run index` makes the clean ads, the films and the photos searchable. The model multilingual-e5-small turns each ad's title and text into a vector. Texts with a similar meaning get close vectors. That often works across languages too. The index sits in `data/search`. Git ignores it.
+
+A second build embeds only new texts. `--fresh` embeds every text again. After `run clean` the index has to be built again. A search says so and stops. It needs MongoDB running to know that.
+
+On my store the first build took about 7 and a half minutes and printed this:
+
+```text
+Indexing 43,944 clean ads, 46 film parts and 7 photos.
+Embedding 40,121 new texts. 0 are known already.
+5,000 of 40,121 texts are done.
+10,000 of 40,121 texts are done.
+15,000 of 40,121 texts are done.
+20,000 of 40,121 texts are done.
+25,000 of 40,121 texts are done.
+30,000 of 40,121 texts are done.
+35,000 of 40,121 texts are done.
+40,000 of 40,121 texts are done.
+
+kind         entries  newest
+ads           43,944  22,763
+film parts        46
+photos             7
+
+The search index is ready.
+```
+
+The vectors sit in Chroma. It runs inside Python and starts no server. Chroma 1.5.9 has known security holes in its server. So don't start one with this version.
+
+#### Search
+
+```powershell
+uv run datapipeline search "nurse"
+uv run datapipeline search "nurse" --older
+```
+
+`search` shows the 10 ads that fit best with their links. Keywords and meaning give one ranking together. An ad is a keyword hit when it holds every word. A search covers the newest ads. `--older` adds the older ones and shows when each was last seen.
+
+A film or a photo shows below the ads when its meaning fits at least as well as the tenth ad's.
+
+Most hits are in the language of the search. An English search can also find a German ad.
+
+No output is shown here. The hits are mostly Adzuna's ads.
+
 ### Tests
 
 ```powershell
@@ -383,9 +432,10 @@ uv run pytest
 uv run pytest -m stores
 uv run pytest -m ocr
 uv run pytest -m whisper
+uv run pytest -m search
 ```
 
-The first runs the unit tests on hand-built data and the samples. The second runs the tests against MongoDB, MySQL and the archive. It needs Compose running. The third reads the sample scans with Tesseract. It needs Tesseract and the packs. The fourth transcribes the four MP3s and the four films. It needs the model and the media. It took about 20 minutes. No test calls Adzuna or Working Nomads.
+The first runs the unit tests on hand-built data and the samples. The second runs the tests against MongoDB, MySQL and the archive. It needs Compose running. The third reads the sample scans with Tesseract. It needs Tesseract and the packs. The fourth transcribes the four MP3s and the four films. It needs the model and the media. It took about 20 minutes. The fifth loads the search model. No test calls Adzuna or Working Nomads.
 
 ## Credits and license
 
@@ -410,6 +460,8 @@ The first runs the unit tests on hand-built data and the samples. The second run
 - Encyclopaedia Britannica Films made Office Courtesy and Office Etiquette.
 - Selling as a Career's item page declares it public domain.
 - The whisper.cpp model is ggerganov's ggml copy of OpenAI's Whisper small. It's under MIT.
+- The search model is intfloat's [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small). It's under MIT.
+- ONNX Runtime runs the search model. The code sets `ORT_DISABLE_TELEMETRY` before it loads. That turns off its usage data for Microsoft.
 - PyAV's wheel bundles FFmpeg with the GPL codecs libx264 and libx265.
 - FFmpeg can load an NVIDIA driver's files when they're already installed. No NVIDIA file comes with the packages.
 - No photo, soundtrack, film or model is in this repo.

@@ -11,6 +11,7 @@ from pymongo.errors import ConnectionFailure, OperationFailure
 
 from datapipeline import __version__
 from datapipeline.analytics.clean_ads import CleanAds
+from datapipeline.build_index import Indexer
 from datapipeline.build_tables import Cleaner
 from datapipeline.collect import Collector
 from datapipeline.config import (
@@ -44,7 +45,10 @@ from datapipeline.read_video import VideoReader
 from datapipeline.reread import Rereader
 from datapipeline.runs import COMPLETE
 from datapipeline.scrape import Scraper
+from datapipeline.search.index import IndexFolder
+from datapipeline.search.model import Model, files_problem, model_entries, model_name
 from datapipeline.show_market import Market
+from datapipeline.show_search import Search
 from datapipeline.sources import audio, ocr
 from datapipeline.sources.adzuna import AdzunaClient
 from datapipeline.tables import mysql
@@ -61,7 +65,11 @@ STAGES = (
     "clean",
     "market",
     "archive",
+    "index",
 )
+
+# Git ignores this folder.
+SEARCH = Path("data") / "search"
 
 # The code MongoDB answers with when a password is wrong.
 AUTHENTICATION_FAILED = 18
@@ -86,14 +94,25 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("stage", choices=STAGES)
     run.add_argument("--folder", help="The folder run documents or run scans reads.")
     run.add_argument("--country", choices=COUNTRIES, help="The country run market shows.")
+    run.add_argument("--fresh", action="store_true", help="Makes run index embed every text again.")
+    about = "Searches the job ads, films and photos."
+    finder = commands.add_parser("search", help=about, description=about)
+    finder.add_argument("words", nargs="*", help="What to search for.")
+    finder.add_argument(
+        "--older", action="store_true", help="Adds the ads that the newest runs didn't see."
+    )
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()
         return 0
+    if args.command == "search":
+        return search(load_settings(), " ".join(args.words), older=args.older)
     if args.folder is not None and args.stage not in ("documents", "scans"):
         run.error("--folder only goes with run documents and run scans.")
     if args.country is not None and args.stage != "market":
         run.error("--country only goes with run market.")
+    if args.fresh and args.stage != "index":
+        run.error("--fresh only goes with run index.")
     if args.stage == "scrape":
         return scrape(load_settings())
     if args.stage == "documents":
@@ -114,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
         return show_market(load_settings(), args.country)
     if args.stage == "archive":
         return archive(load_settings())
+    if args.stage == "index":
+        return index(load_settings(), fresh=args.fresh)
     return collect(load_settings())
 
 
@@ -356,6 +377,58 @@ def missing_packs(tessdata: Path, packs: set[str]) -> str | None:
     else:
         named = f"the {', '.join(missing[:-1])} and {missing[-1]} packs"
     return f"tessdata/ is missing {named}. uv run python scripts/get_tessdata.py fetches the packs."
+
+
+def index(values: dict[str, str], *, fresh: bool) -> int:
+    """`run index`. The model's files are checked before MongoDB is reached."""
+    try:
+        mongo = mongo_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    project = project_folder() or Path.cwd()
+    models = project / FOLDERS["search"]
+    entries = model_entries(read_manifest(project / MANIFEST))
+    problem = files_problem(models, entries)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    clean_ads, folder = CleanAds(store.ads.database), IndexFolder(project / SEARCH)
+    out = functools.partial(print, flush=True)
+    indexer = Indexer(store, clean_ads, folder, Model(models, entries), out=out)
+    return 0 if indexer.run(fresh=fresh) else 1
+
+
+def search(values: dict[str, str], words: str, *, older: bool) -> int:
+    """`search`. It reads the index on disk and asks MongoDB if the index still fits."""
+    try:
+        mongo = mongo_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    project = project_folder() or Path.cwd()
+    models = project / FOLDERS["search"]
+    entries = model_entries(read_manifest(project / MANIFEST))
+    problem = files_problem(models, entries)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    # An ad can hold a letter that the terminal can't show.
+    sys.stdout.reconfigure(errors="replace")
+    finder = Search(
+        store,
+        CleanAds(store.ads.database),
+        IndexFolder(project / SEARCH),
+        model_name(entries),
+        lambda: Model(models, entries),
+    )
+    return 0 if finder.run(words, older=older) else 1
 
 
 def open_store(mongo: MongoSettings) -> RawStore | None:

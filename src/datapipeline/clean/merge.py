@@ -85,10 +85,10 @@ def run_number(run_id: str) -> int:
     return int(run_id[1:])
 
 
-def _by_id(copy: Copy) -> tuple:
+def by_id(key: str) -> tuple:
     """Numbers compare as numbers. They come before every other id."""
-    number = copy.id.split(":", 1)[1]
-    return (0, int(number), copy.id) if number.isdecimal() else (1, 0, copy.id)
+    number = key.split(":", 1)[1]
+    return (0, int(number), key) if number.isdecimal() else (1, 0, key)
 
 
 def keep_order(copy: Copy) -> tuple:
@@ -98,7 +98,7 @@ def keep_order(copy: Copy) -> tuple:
         run_number(copy.first_run),
         posted is None,
         posted.timestamp() if posted else 0,
-        _by_id(copy),
+        by_id(copy.id),
     )
 
 
@@ -109,7 +109,7 @@ def _link_order(copy: Copy) -> tuple:
         -run_number(copy.last_run),
         posted is None,
         -posted.timestamp() if posted else 0,
-        _by_id(copy),
+        by_id(copy.id),
     )
 
 
