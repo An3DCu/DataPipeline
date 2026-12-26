@@ -16,6 +16,9 @@ class Raw:
     def all_ads(self):
         return list(self.ads)
 
+    def last_complete_runs(self):
+        return {}
+
 
 class Tables:
     """Gives the rows back as MySQL would. `changed` spoils the first ad's title."""

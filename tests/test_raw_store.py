@@ -141,3 +141,25 @@ def test_a_robots_fetch_keeps_its_site_run_body_and_hash(store):
         "sha256": page_sha256(body),
         "fetched_at": FIRST,
     }
+
+
+def test_the_last_complete_run_of_each_source(store):
+    assert store.last_complete_runs() == {}
+    for source, state in (
+        ("adzuna", COMPLETE),
+        ("workingnomads", COMPLETE),
+        ("adzuna", COMPLETE),
+        ("document", COMPLETE),
+        ("workingnomads", PARTIAL),
+        ("adzuna", PARTIAL),
+        ("reread", COMPLETE),
+    ):
+        store.finish_run(store.start_run(FIRST, source), state, FIRST)
+    assert store.last_complete_runs() == {"adzuna": "r0003", "workingnomads": "r0002"}
+
+
+def test_a_run_without_a_source_is_adzunas(store):
+    run = store.start_run(FIRST)
+    store.finish_run(run, COMPLETE, FIRST)
+    store.runs.update_one({"_id": run}, {"$unset": {"source": ""}})
+    assert store.last_complete_runs() == {"adzuna": run}

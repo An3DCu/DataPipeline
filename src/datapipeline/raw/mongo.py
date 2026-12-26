@@ -19,8 +19,9 @@ from pymongo.database import Database
 
 from datapipeline.budget import month_start, next_month_start
 from datapipeline.config import MongoSettings
-from datapipeline.runs import PARTIAL, RUNNING, STATES, next_run_id
+from datapipeline.runs import COMPLETE, PARTIAL, RUNNING, STATES, next_run_id
 from datapipeline.schema import ad_from_adzuna, ad_id, changed_fields
+from datapipeline.sources import workingnomads
 from datapipeline.trail import new_trail, page_sha256, sighting
 
 # The query parameters that carry the account's id and key.
@@ -368,6 +369,19 @@ class RawStore:
     def all_ads(self) -> list[dict[str, Any]]:
         """Every raw ad with its trail."""
         return list(self.ads.find())
+
+    def last_complete_runs(self) -> dict[str, str]:
+        """The last complete sweep and the last complete crawl under the name of their source.
+
+        A source without a complete run is missing. Documents and scans have no sweeps.
+        """
+        found = {}
+        for source in (ADZUNA, workingnomads.SOURCE):
+            query = {"state": COMPLETE, **_of_source(source)}
+            run = self.runs.find_one(query, sort=[("number", DESCENDING)])
+            if run:
+                found[source] = run["_id"]
+        return found
 
     def has_ad(self, key: str) -> bool:
         return self.ads.count_documents({"_id": key}, limit=1) > 0

@@ -26,7 +26,7 @@ def rows(*ads):
 
 
 def test_the_ads_columns_match_the_statement():
-    assert columns("ads") == ["id", *AD_COLUMNS, "first_run", "last_run"]
+    assert columns("ads") == ["id", *AD_COLUMNS, "first_run", "last_run", "newest_run"]
 
 
 def test_a_raw_ad_ends_up_in_every_table_it_belongs_to():
@@ -63,6 +63,7 @@ def test_a_raw_ad_ends_up_in_every_table_it_belongs_to():
         "source": "adzuna",
         "first_run": "r0001",
         "last_run": "r0003",
+        "newest_run": "r0003",
     }
     assert {name: value for name, value in clean.items() if value is not None} == expected
     copies = [(c["raw_id"], c["ad_id"], c["kept"], c["merged_by"]) for c in tables["ad_copies"]]

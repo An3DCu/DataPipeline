@@ -315,6 +315,7 @@ Each rule has a name. `ad_steps` keeps the name with the old and the new value.
 | `remote_job_board` | Marks every Working Nomads ad as remote |
 | `fill_gap` | Fills an empty field from another copy of the ad |
 | `stated_pay` | Replaces Adzuna's pay estimate with the pay another copy states |
+| `newest_link` | Takes the link of the copy that was seen last |
 
 Adzuna sends no pay period. Without one, pay from 10,000 to 500,000 counts as a year's pay in EUR, GBP and USD. In PLN the range goes from 20,000 to 1,000,000. Pay without a period keeps its value when it's outside the range. It doesn't count in the pay numbers. Pay is never converted.
 
@@ -327,6 +328,7 @@ No speaker of the languages has checked the lists of words behind the rules.
 - Ads from two sources merge when their title, company and country are the same. Each source may have only one such ad.
 - Stated pay that differs always keeps ads apart.
 - The copy that was seen first gives the ad its id.
+- The copy that was seen last gives the ad its link.
 - An ad without a title or a company is dropped.
 
 #### Skills
@@ -341,6 +343,8 @@ uv run datapipeline run market --country de
 ```
 
 `run market` shows the clean ads, their pay and their top skills per country. `--country de` shows them per category. The categories also show how many ads Adzuna itself has.
+
+The table has two ad columns. `newest` counts the ads that the last full sweep or crawl saw. Ads from documents and scans always count. `all` counts the older ones too. Pay and skills use all ads.
 
 Pay is shown as the middle and both quarters. Adzuna's estimates don't count. Pay shows from 10 ads that state both ends of a year's pay. It stays hidden when one company has more than half of them. A skill shows from 5 ads.
 

@@ -111,6 +111,9 @@ def test_a_rebuild_that_fails_leaves_the_old_tables(tables, clean_ads):
         def all_ads(self):
             return [ad(8), ad(9, location="x" * 256)]
 
+        def last_complete_runs(self):
+            return {}
+
     assert not Cleaner(Raw(), tables, clean_ads, out=lines.append).run()
     assert lines[-1] == (
         "MySQL stopped the rebuild with error 1406. The clean tables stay as they were."

@@ -33,6 +33,7 @@ TABLES = {
         source VARCHAR(20) NOT NULL,
         first_run VARCHAR(10) NOT NULL,
         last_run VARCHAR(10) NOT NULL,
+        newest_run VARCHAR(10),
         INDEX (country, category)
     """,
     "ad_copies": """
@@ -142,7 +143,8 @@ def table_rows(ads: Iterable[CleanAd], dropped: Iterable[Dropped]) -> dict[str, 
             if values[name] is not None:
                 values[name] = round(values[name], places)
         fields = (values[column] for column in AD_COLUMNS)
-        rows["ads"].append((clean.id, *fields, clean.first_run, clean.last_run))
+        runs = clean.first_run, clean.last_run, clean.newest_run
+        rows["ads"].append((clean.id, *fields, *runs))
         for copy in clean.copies:
             rows["ad_copies"].append(
                 (

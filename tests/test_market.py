@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from datapipeline.analytics.market import CATEGORY, COUNTRY, last_full_sweep, market
+from datapipeline.analytics.market import CATEGORY, COUNTRY, market, newest_sweep
 from datapipeline.show_market import Market
 
 pytestmark = pytest.mark.stores
@@ -17,6 +17,8 @@ def add(clean_ads, *ads):
     """Inserts ads that state a year's pay of 30,000 to 40,000 unless told otherwise."""
     start = clean_ads.ads.count_documents({})
     base = {
+        "source": "adzuna",
+        "newest_run": "r0001",
         "country": "de",
         "category": "it-jobs",
         "currency": "EUR",
@@ -47,6 +49,19 @@ def test_ads_are_counted_per_country_and_category(store, clean_ads):
     assert counted == {("de",): 3, ("at",): 1}
     counted = {key: group["ads"] for key, group in market(store, clean_ads, CATEGORY).items()}
     assert counted == {IT: 2, SALES: 1, ("at", "it-jobs"): 1}
+
+
+def test_newest_ads_are_counted_apart(store, clean_ads):
+    old = {"newest_run": None, "skills": ["SAP"]}
+    board = {"newest_run": "r0005", "source": "workingnomads"}
+    add(clean_ads, *[old] * 7, {}, {}, board, old | {"category": "sales-jobs"})
+    group = market(store, clean_ads, CATEGORY)[IT]
+    assert (group["newest"], group["ads"]) == (3, 10)
+    # Pay and skills use all ten.
+    assert (group["paid"], pays(group)) == (10, [35000, 35000, 35000])
+    assert [(one["skill"], one["ads"]) for one in group["skills"]] == [("SAP", 7)]
+    assert market(store, clean_ads, CATEGORY)[SALES]["newest"] == 0
+    assert market(store, clean_ads, COUNTRY)[("de",)]["newest"] == 3
 
 
 def test_the_quarters_of_ten_ads(store, clean_ads):
@@ -130,16 +145,25 @@ def sweep(store, state, *totals, source="adzuna"):
     return run
 
 
-def test_adzunas_totals_come_from_the_last_full_sweep(store, clean_ads):
-    add(clean_ads, {})
+def test_adzunas_totals_come_from_the_sweep_of_the_newest_ads(store, clean_ads):
     sweep(store, "complete", ("de", "it-jobs", 1))
-    last = sweep(store, "complete", ("de", "it-jobs", 700), ("de", "sales-jobs", 50))
-    sweep(store, "partial", ("de", "it-jobs", 9))
-    sweep(store, "complete", ("de", "it-jobs", 8), source="workingnomads")
-    assert last_full_sweep(store.runs) == last
+    named = sweep(store, "complete", ("de", "it-jobs", 700), ("de", "sales-jobs", 50))
+    crawl = sweep(store, "complete", ("de", "it-jobs", 8), source="workingnomads")
+    # run clean hasn't run since this one.
+    sweep(store, "complete", ("de", "it-jobs", 9))
+    add(clean_ads, {"newest_run": named}, {"newest_run": None})
+    add(clean_ads, {"newest_run": crawl, "source": "workingnomads"})
+    assert newest_sweep(store.runs, clean_ads.ads) == named
     assert "total" not in market(store, clean_ads, COUNTRY)[("de",)]
     by_category = market(store, clean_ads, CATEGORY)
     assert (by_category[IT]["total"], by_category[SALES]) == (700, {"total": 50})
+
+
+def test_an_unfinished_sweep_gives_no_totals(store, clean_ads):
+    run = sweep(store, "partial", ("de", "it-jobs", 9))
+    add(clean_ads, {"newest_run": run})
+    assert newest_sweep(store.runs, clean_ads.ads) is None
+    assert "total" not in market(store, clean_ads, CATEGORY)[IT]
 
 
 def show(store, clean_ads, country=None):
@@ -147,21 +171,28 @@ def show(store, clean_ads, country=None):
     return Market(store, clean_ads, out=lines.append).run(country), lines
 
 
+NEWEST = (
+    "Newest counts the ads that the last full sweep or crawl saw. "
+    "Ads from documents and scans always count."
+)
+
+
 def test_the_country_table(store, clean_ads):
     add(clean_ads, *[{"skills": ["SAP"]}] * 10, {"country": None})
     done, lines = show(store, clean_ads)
     assert done
     assert lines[:3] == [
-        "country    ads   paid  currency   lower   middle    upper  top skills",
-        "de          10     10  EUR       35,000   35,000   35,000  SAP 10",
-        "at           0      0  EUR            -        -        -  -",
+        "country  newest    all   paid  currency   lower   middle    upper  top skills",
+        "de           10     10     10  EUR       35,000   35,000   35,000  SAP 10",
+        "at            0      0      0  EUR            -        -        -  -",
     ]
-    assert len(lines) == 1 + 8 + 6
+    assert len(lines) == 1 + 8 + 7
     assert lines[9:] == [
         "",
-        "Pay is a year's pay from the ads that state both ends.",
+        NEWEST,
+        "Pay is a year's pay from all ads that state both ends.",
         "A dash under pay means under 10 such ads or one company with over half of them.",
-        "A skill shows from 5 ads.",
+        "A skill shows from 5 ads. Older ones count.",
         "A sweep takes 10 pages of IT jobs and 2 of each other category. "
         "Pay per country leans on IT.",
         "1 ad names no single country. It isn't in the table.",
@@ -170,19 +201,31 @@ def test_the_country_table(store, clean_ads):
 
 def test_the_category_table(store, clean_ads):
     skills = ["Java", "Python", "SAP", "SQL"]
-    add(clean_ads, *[{"country": "gb", "currency": "GBP", "skills": skills}] * 10)
+    british = {"country": "gb", "currency": "GBP", "skills": skills}
+    add(clean_ads, *[british] * 7, *[british | {"newest_run": None}] * 3)
     sweep(store, "complete", ("gb", "it-jobs", 1234567))
     done, lines = show(store, clean_ads, "gb")
     assert done
-    header = "category                       on Adzuna    ads   paid   lower   middle    upper"
-    row = "it-jobs                        1,234,567     10     10  35,000   35,000   35,000"
+    header = (
+        "category                       on Adzuna  newest    all   paid   lower   middle    upper"
+    )
+    row = "it-jobs                        1,234,567       7     10     10  35,000   35,000   35,000"
     assert lines[0] == f"{header}  top skills"
     assert f"{row}  Java 10, Python 10, SAP 10" in lines
-    assert len(lines) == 1 + 27 + 5
-    assert lines[-4] == "Pay is a year's pay in GBP from the ads that state both ends."
-    assert lines[-1] == ("On Adzuna is Adzuna's own total for the category in the last full sweep.")
+    assert len(lines) == 1 + 27 + 6
+    assert lines[-5] == NEWEST
+    assert lines[-4] == "Pay is a year's pay in GBP from all ads that state both ends."
+    assert lines[-1] == (
+        "On Adzuna is Adzuna's own total for the category in the sweep that newest counts."
+    )
 
 
 def test_no_clean_ads_yet(store, clean_ads):
     line = "There are no clean ads yet. Run datapipeline run clean first."
+    assert show(store, clean_ads) == (False, [line])
+
+
+def test_clean_ads_from_an_older_version(store, clean_ads):
+    clean_ads.ads.insert_one({"_id": "adzuna:1", "country": "de"})
+    line = "clean.ads was built by an older version. Run datapipeline run clean again."
     assert show(store, clean_ads) == (False, [line])
