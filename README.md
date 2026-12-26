@@ -1,8 +1,8 @@
 # DataPipeline
 
-DataPipeline collects job ads into MongoDB from Adzuna in 8 countries, from the Working Nomads job board and from PDF, DOCX and Excel files. It also reads scanned postings with OCR. It reads photos, career films and their soundtracks too. Each is public domain or CC0. Every ad keeps a trail of where it came from.
+DataPipeline collects job ads into MongoDB from Adzuna in 8 countries, from the Working Nomads job board and from PDF, DOCX and Excel files. It also reads scanned postings with OCR. It cleans the ads, merges the copies and loads them into MySQL. It reads photos, career films and their soundtracks too. Each is public domain or CC0. Every ad keeps a trail of where it came from.
 
-This is a work in progress. Version 0.3 adds the photos, the soundtracks and the films. Cleaning, search and a page of my own come next.
+This is a work in progress. Version 0.4 adds the cleaning, the clean tables, the market numbers and the archive. Search and a page of my own come next.
 
 ## Getting started
 
@@ -45,7 +45,7 @@ Open `.env` and fill in the empty values. Git ignores `.env`.
 | `MONGO_ROOT_PASSWORD` | MongoDB's setup account | Any long random string |
 | `MONGO_APP_PASSWORD` | The MongoDB account the pipeline uses | Any long random string |
 | `MYSQL_ROOT_PASSWORD` | MySQL's setup account | Any long random string |
-| `MYSQL_APP_PASSWORD` | The MySQL account the pipeline will use | Any long random string |
+| `MYSQL_APP_PASSWORD` | The MySQL account the pipeline uses | Any long random string |
 | `ARCHIVE_ACCESS_KEY` | The archive's account name | Any long random string |
 | `ARCHIVE_SECRET_KEY` | The archive's password | Any long random string |
 | `MONGO_PORT`, `MYSQL_PORT`, `ARCHIVE_PORT` | The ports on this machine | Keep 27018, 3307 and 7071 unless something else uses them |
@@ -237,6 +237,141 @@ The batch is complete.
 
 The transcripts were made on Windows only. On Linux the packages install and the unit tests pass.
 
+#### Rereading
+
+```powershell
+uv run datapipeline run reread
+```
+
+`run reread` reads the stored job pages, documents and scans again. It sends no request to any site. An ad that comes out different gets the new values. Its trail keeps the old ones. A page that gave no ad before can give one now.
+
+Version 0.4 reads more from a job page than version 0.3 did. The first reread printed this:
+
+```text
+Rereading run r0015: 200 job pages, 4 documents and 7 scans from the store.
+
+source         read    ads  changed    new
+workingnomads   200    200       97     94
+document          4     15        5      0
+scan              7      7        0      7
+all             211    222      102    101
+
+The batch is complete.
+```
+
+#### Cleaning
+
+```powershell
+uv run datapipeline run clean
+```
+
+`run clean` cleans the raw ads and rebuilds five tables in MySQL. The raw ads never change.
+
+| Table | What a row holds |
+|---|---|
+| `ads` | A clean ad |
+| `ad_copies` | A raw ad that went into a clean ad |
+| `ad_steps` | A value that a rule changed |
+| `ad_skills` | A skill that a clean ad names |
+| `dropped_ads` | An ad without a title or a company |
+
+The clean ads also go into `clean.ads` in MongoDB. Both stores are compared before the new ads take over. When they differ, the old ads stay in place.
+
+On my store it printed this:
+
+```text
+Cleaning 23,833 ads from the raw store.
+
+source            raw  dropped  copies   clean
+adzuna         23,611      810     515  22,286
+workingnomads     200        0       0     200
+document           15        0       0      15
+scan                7        0       0       7
+all            23,833      810     515  22,508
+
+table            rows
+ads            22,508
+ad_copies      23,023
+ad_steps       20,679
+ad_skills       3,089
+dropped_ads       810
+
+clean.ads holds the same 22,508 ads.
+The clean tables are rebuilt.
+```
+
+Each rule has a name. `ad_steps` keeps the name with the old and the new value.
+
+| Rule | What it does |
+|---|---|
+| `text_cleanup` | Turns HTML codes into characters and takes out extra spaces and four kinds of invisible characters |
+| `title_gender_marker` | Takes markers such as (m/w/d) out of the title |
+| `title_tidy` | Takes stray marks and empty brackets out of the title |
+| `title_capitals` | Writes a title in all capitals in sentence case. Short names like SAP keep their capitals |
+| `category_table` | Maps the other sources' categories onto Adzuna's |
+| `pay_zero` | Empties a lowest pay of 0 |
+| `pay_year_range` | Marks pay without a period as a year's pay when both ends are in range |
+| `remote_title` | Marks an ad as remote when its title offers remote work |
+| `remote_job_board` | Marks every Working Nomads ad as remote |
+| `fill_gap` | Fills an empty field from another copy of the ad |
+| `stated_pay` | Replaces Adzuna's pay estimate with the pay another copy states |
+
+Adzuna sends no pay period. Without one, pay from 10,000 to 500,000 counts as a year's pay in EUR, GBP and USD. In PLN the range goes from 20,000 to 1,000,000. Pay without a period keeps its value when it's outside the range. It doesn't count in the pay numbers. Pay is never converted.
+
+No speaker of the languages has checked the lists of words behind the rules.
+
+#### When ads merge
+
+- Two ads from one source merge when their title, company and place are the same.
+- Job board ads and ads with only a country or no place need the same text too.
+- Ads from two sources merge when their title, company and country are the same. Each source may have only one such ad.
+- Stated pay that differs always keeps ads apart.
+- The copy that was seen first gives the ad its id.
+- An ad without a title or a company is dropped.
+
+#### Skills
+
+Skills are matched in the title and the text against a list of 75. Adzuna sends only 500 characters of an ad's text. The other sources' texts are cut at the same length. The full ads name more skills than the tables show.
+
+#### Market numbers
+
+```powershell
+uv run datapipeline run market
+uv run datapipeline run market --country de
+```
+
+`run market` shows the clean ads, their pay and their top skills per country. `--country de` shows them per category. The categories also show how many ads Adzuna itself has.
+
+Pay is shown as the middle and both quarters. Adzuna's estimates don't count. Pay shows from 10 ads that state both ends of a year's pay. It stays hidden when one company has more than half of them. A skill shows from 5 ads.
+
+A sweep takes 10 pages of IT jobs and 2 of each other category. Pay per country leans on IT.
+
+No output is shown here. The numbers come from Adzuna's ads.
+
+#### The archive
+
+```powershell
+uv run datapipeline run archive
+```
+
+`run archive` copies the raw pages, documents and scans into an S3 store on this machine. A file's name starts with its source and run. Each file has the bytes and the hash it was received with. Every run reads all files back and replaces a damaged one.
+
+The first run on my store printed this:
+
+```text
+Archiving 720 files from the raw store.
+
+source          files   sent  there      size
+adzuna            482    482      0   32.9 MB
+workingnomads     202    202      0   26.6 MB
+document            8      8      0    0.1 MB
+scan               28     28      0    9.0 MB
+all               720    720      0   68.5 MB
+
+Every file was read back and has its hash.
+The archive is complete.
+```
+
 ### Tests
 
 ```powershell
@@ -246,7 +381,7 @@ uv run pytest -m ocr
 uv run pytest -m whisper
 ```
 
-The first runs the unit tests on hand-built data and the samples. The second runs the tests against MongoDB. It needs Compose running. The third reads the sample scans with Tesseract. It needs Tesseract and the packs. The fourth transcribes the four MP3s and the four films. It needs the model and the media. It took about 20 minutes. No test calls Adzuna or Working Nomads.
+The first runs the unit tests on hand-built data and the samples. The second runs the tests against MongoDB, MySQL and the archive. It needs Compose running. The third reads the sample scans with Tesseract. It needs Tesseract and the packs. The fourth transcribes the four MP3s and the four films. It needs the model and the media. It took about 20 minutes. No test calls Adzuna or Working Nomads.
 
 ## Credits and license
 
@@ -260,6 +395,7 @@ The first runs the unit tests on hand-built data and the samples. The second run
 - Noto Sans is under the SIL Open Font License 1.1 ([samples/fonts/OFL.txt](samples/fonts/OFL.txt)).
 - The language packs come from [tesseract-ocr/tessdata_best](https://github.com/tesseract-ocr/tessdata_best) under Apache-2.0.
 - Git ignores the language packs.
+- The archive runs [VersityGW](https://github.com/versity/versitygw). It's under Apache-2.0.
 - The photos come from [Wikimedia Commons](https://commons.wikimedia.org/).
 - Five photos are CC0. Two are public domain.
 - The photos are by Gunnar.Kaestle, AlfvanBeem, Tomwsulcer, mti, Davidmoerike and Marjory Collins.
