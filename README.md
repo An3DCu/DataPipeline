@@ -8,7 +8,7 @@ This is a work in progress. Version 0.3 adds the photos, the soundtracks and the
 
 ### Prerequisites
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) must be running. It runs MongoDB and MySQL.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) must be running. It runs MongoDB, MySQL and the archive.
 - [uv](https://docs.astral.sh/uv/) installs Python 3.14 and the pinned packages.
 - An Adzuna developer account gives the id and the key. Make one at [developer.adzuna.com](https://developer.adzuna.com/).
 - Microsoft Edge renders the job board's listing without a window. Windows comes with it.
@@ -46,7 +46,9 @@ Open `.env` and fill in the empty values. Git ignores `.env`.
 | `MONGO_APP_PASSWORD` | The MongoDB account the pipeline uses | Any long random string |
 | `MYSQL_ROOT_PASSWORD` | MySQL's setup account | Any long random string |
 | `MYSQL_APP_PASSWORD` | The MySQL account the pipeline will use | Any long random string |
-| `MONGO_PORT`, `MYSQL_PORT` | The ports on this machine | Keep 27018 and 3307 unless another database uses them |
+| `ARCHIVE_ACCESS_KEY` | The archive's account name | Any long random string |
+| `ARCHIVE_SECRET_KEY` | The archive's password | Any long random string |
+| `MONGO_PORT`, `MYSQL_PORT`, `ARCHIVE_PORT` | The ports on this machine | Keep 27018, 3307 and 7071 unless something else uses them |
 | `TESSERACT_CMD` | Where tesseract.exe sits | The installer puts it in `C:\Program Files\Tesseract-OCR\tesseract.exe`. Leave it empty when Tesseract is on PATH |
 
 ### Run
@@ -55,7 +57,7 @@ Open `.env` and fill in the empty values. Git ignores `.env`.
 docker compose up -d --wait
 ```
 
-Both databases listen on 127.0.0.1 only. Each source has a stage of its own.
+Both databases and the archive listen on 127.0.0.1 only. Each source has a stage of its own.
 
 #### Adzuna
 

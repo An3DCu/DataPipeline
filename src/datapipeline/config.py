@@ -131,6 +131,9 @@ def find_env_file(start: Path | None = None) -> Path | None:
 
 
 SETTING_NAMES = (
+    "ARCHIVE_ACCESS_KEY",
+    "ARCHIVE_SECRET_KEY",
+    "ARCHIVE_PORT",
     "ADZUNA_APP_ID",
     "ADZUNA_APP_KEY",
     "ADZUNA_MONTHLY_CALLS",
@@ -247,6 +250,30 @@ def mysql_settings(values: dict[str, str]) -> MySQLSettings:
         user=APP_USER,
         password=password,
         database=DATABASE,
+    )
+
+
+@dataclass(frozen=True)
+class ArchiveSettings:
+    host: str
+    port: int
+    access_key: str
+    secret_key: str
+
+    def __repr__(self) -> str:
+        # Neither key reaches a log, an error or a traceback.
+        return f"ArchiveSettings(host={self.host!r}, port={self.port})"
+
+
+def archive_settings(values: dict[str, str]) -> ArchiveSettings:
+    for name in ("ARCHIVE_ACCESS_KEY", "ARCHIVE_SECRET_KEY"):
+        if not values.get(name):
+            raise MissingSetting(f"{name} is empty. Copy .env.example to .env and fill it in.")
+    return ArchiveSettings(
+        host="127.0.0.1",
+        port=int(values.get("ARCHIVE_PORT") or 7071),
+        access_key=values["ARCHIVE_ACCESS_KEY"],
+        secret_key=values["ARCHIVE_SECRET_KEY"],
     )
 
 

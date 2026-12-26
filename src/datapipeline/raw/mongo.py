@@ -14,6 +14,7 @@ from typing import Any
 
 from gridfs import GridFSBucket
 from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo.cursor import Cursor
 from pymongo.database import Database
 
 from datapipeline.budget import month_start, next_month_start
@@ -351,6 +352,18 @@ class RawStore:
             },
         )
         return "seen_again"
+
+    def pages_of(self, source: str) -> Cursor:
+        return self.pages.find(_of_source(source))
+
+    def count_pages(self, source: str) -> int:
+        return self.pages.count_documents(_of_source(source))
+
+    def files_of(self, source: str) -> Cursor:
+        return self.files.find({"source": source})
+
+    def count_files(self, source: str) -> int:
+        return self.files.count_documents({"source": source})
 
     def all_ads(self) -> list[dict[str, Any]]:
         """Every raw ad with its trail."""

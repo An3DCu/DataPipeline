@@ -8,7 +8,8 @@ import json
 import pytest
 
 from datapipeline.analytics.clean_ads import CleanAds
-from datapipeline.config import load_settings, mongo_settings, mysql_settings
+from datapipeline.config import archive_settings, load_settings, mongo_settings, mysql_settings
+from datapipeline.raw import s3
 from datapipeline.raw.mongo import RawStore, connect
 from datapipeline.tables import mysql
 
@@ -98,6 +99,26 @@ def tables():
     tables.connection.connect()
     drop_test_tables(tables)
     tables.connection.close()
+
+
+def empty_bucket(archive):
+    archive.open()
+    found = archive.client.list_objects_v2(Bucket=archive.bucket).get("Contents", [])
+    for one in found:
+        archive.client.delete_object(Bucket=archive.bucket, Key=one["Key"])
+    archive.client.delete_bucket(Bucket=archive.bucket)
+
+
+@pytest.fixture
+def archive():
+    """An archive whose bucket is called test-raw. It's emptied before and after.
+
+    Compose must be running.
+    """
+    archive = s3.Archive(s3.connect(archive_settings(load_settings())), bucket="test-raw")
+    empty_bucket(archive)
+    yield archive
+    empty_bucket(archive)
 
 
 @pytest.fixture
