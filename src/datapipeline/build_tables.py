@@ -62,7 +62,7 @@ class Cleaner:
             return False
         self.out(f"Cleaning {plural(len(raw_ads), 'ad', 'ads')} from the raw store.")
         try:
-            ads, dropped = merge(raw_ads)
+            ads, dropped = merge(raw_ads, self.store.last_complete_runs())
             rows = table_rows(ads, dropped)
             self.tables.rebuild(rows, self._compare(rows), self._follow)
         except AlreadyRunning:

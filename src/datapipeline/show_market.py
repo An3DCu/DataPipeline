@@ -12,7 +12,7 @@ from datapipeline.raw.mongo import RawStore
 TOP_SKILLS = 3
 CATEGORY_WIDTH = max(len(category) for category in CATEGORIES)
 
-COUNTS = f"{'ads':>7}{'paid':>7}"
+COUNTS = f"{'newest':>8}{'all':>7}{'paid':>7}"
 QUARTERS = f"{'lower':>8}{'middle':>9}{'upper':>9}"
 COUNTRY_HEADER = f"{'country':<7}{COUNTS}  {'currency':<8}{QUARTERS}  top skills"
 CATEGORY_HEADER = f"{'category':<{CATEGORY_WIDTH}}{'on Adzuna':>11}{COUNTS}{QUARTERS}  top skills"
@@ -23,7 +23,8 @@ def whole(value: float | None) -> str:
 
 
 def counts(group: dict[str, Any]) -> str:
-    return f"{group.get('ads', 0):>7,}{group.get('paid', 0):>7,}"
+    newest, every, paid = (group.get(name, 0) for name in ("newest", "ads", "paid"))
+    return f"{newest:>8,}{every:>7,}{paid:>7,}"
 
 
 def quarters(group: dict[str, Any]) -> str:
@@ -45,9 +46,13 @@ class Market:
         self.out = out
 
     def run(self, country: str | None = None) -> bool:
-        """False when there are no clean ads yet."""
-        if self.clean.ads.find_one() is None:
+        """False when there are no clean ads or when an older version built them."""
+        ad = self.clean.ads.find_one()
+        if ad is None:
             self.out("There are no clean ads yet. Run datapipeline run clean first.")
+            return False
+        if "newest_run" not in ad:
+            self.out("clean.ads was built by an older version. Run datapipeline run clean again.")
             return False
         if country is None:
             self._countries()
@@ -83,13 +88,19 @@ class Market:
             total = whole(group.get("total"))
             self.out(f"{name}{total:>11}{counts(group)}{quarters(group)}  {top_skills(group)}")
         self._notes(f"a year's pay in {CURRENCIES[country]}")
-        self.out("On Adzuna is Adzuna's own total for the category in the last full sweep.")
+        self.out(
+            "On Adzuna is Adzuna's own total for the category in the sweep that newest counts."
+        )
 
     def _notes(self, pay: str) -> None:
         self.out("")
-        self.out(f"Pay is {pay} from the ads that state both ends.")
+        self.out(
+            "Newest counts the ads that the last full sweep or crawl saw. "
+            "Ads from documents and scans always count."
+        )
+        self.out(f"Pay is {pay} from all ads that state both ends.")
         self.out(
             f"A dash under pay means under {LEAST_PAID} such ads "
             "or one company with over half of them."
         )
-        self.out(f"A skill shows from {LEAST_SKILLED} ads.")
+        self.out(f"A skill shows from {LEAST_SKILLED} ads. Older ones count.")

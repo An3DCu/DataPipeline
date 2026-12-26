@@ -16,7 +16,8 @@ COUNTRY = {"location": "Deutschland", "area": ["Deutschland"]}
 BOARD = {"source": "workingnomads", "location": "Anywhere", "country": None}
 
 
-def ad(number, first="r0001", last=None, **fields):
+def ad(number, first="r0001", last=None, seen=None, **fields):
+    """A raw ad. `seen` names the runs that saw it when they aren't only the first and last."""
     base = {
         "source": "adzuna",
         "country": "de",
@@ -30,7 +31,10 @@ def ad(number, first="r0001", last=None, **fields):
     fields = {field: None for field in AD_FIELDS} | base | fields
     fields["source_id"] = str(number)
     key = f"{fields['source']}:{number}"
-    return {"_id": key, "first_seen": first, "last_seen": last or first, **fields}
+    last = last or first
+    runs = seen or dict.fromkeys((first, last))
+    trail = {"sightings": [{"run": run} for run in runs]}
+    return {"_id": key, "first_seen": first, "last_seen": last, "trail": trail, **fields}
 
 
 def pay(low, high, **fields):

@@ -53,6 +53,9 @@ class Raw:
     def all_ads(self):
         return ADS
 
+    def last_complete_runs(self):
+        return {}
+
 
 @pytest.mark.stores
 def test_run_clean_fills_both_stores_with_the_same_ads(tables, clean_ads):
@@ -65,6 +68,20 @@ def test_run_clean_fills_both_stores_with_the_same_ads(tables, clean_ads):
     assert second["posted_at"] == datetime(2020, 1, 1, 9, 30, 0, 123000, tzinfo=UTC)
     assert list(first) == [*COLUMNS, "copies", "skills"]
     assert "country_1_category_1" in clean_ads.ads.index_information()
+
+
+@pytest.mark.stores
+def test_run_clean_stores_the_newest_run_and_link(tables, clean_ads, monkeypatch):
+    first = ad(1, url="https://example.org/1")
+    later = [
+        ad(2, first="r0002", url="https://example.org/2"),
+        ad(3, first="r0003", title="Bäcker", url="https://example.org/3"),
+    ]
+    monkeypatch.setattr(Raw, "all_ads", lambda self: [first, *later])
+    monkeypatch.setattr(Raw, "last_complete_runs", lambda self: {"adzuna": "r0002"})
+    assert Cleaner(Raw(), tables, clean_ads, out=[].append).run()
+    found = [(a["_id"], a["newest_run"], a["url"][-1]) for a in clean_ads.ads.find().sort("_id")]
+    assert found == [("adzuna:1", "r0002", "2"), ("adzuna:3", None, "3")]
 
 
 @pytest.mark.stores

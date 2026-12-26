@@ -41,7 +41,10 @@ UNEVEN = re.compile(r"(?:[^\w+#]|_)+")
 
 @dataclass(frozen=True)
 class Copy:
-    """One raw ad after the cleaning rules. The kept copy has no `merged_by`."""
+    """One raw ad after the cleaning rules. The kept copy has no `merged_by`.
+
+    `runs` names every run that saw it.
+    """
 
     id: str
     first_run: str
@@ -49,17 +52,22 @@ class Copy:
     ad: Mapping[str, Any]
     steps: tuple[Step, ...]
     merged_by: str | None = None
+    runs: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
 class CleanAd:
-    """One job in one place. The first copy is the kept one."""
+    """One job in one place. The first copy is the kept one.
+
+    `newest_run` names the run that makes the ad a newest one. An older ad has none.
+    """
 
     id: str
     first_run: str
     last_run: str
     ad: Mapping[str, Any]
     copies: tuple[Copy, ...]
+    newest_run: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,17 +85,31 @@ def run_number(run_id: str) -> int:
     return int(run_id[1:])
 
 
+def _by_id(copy: Copy) -> tuple:
+    """Numbers compare as numbers. They come before every other id."""
+    number = copy.id.split(":", 1)[1]
+    return (0, int(number), copy.id) if number.isdecimal() else (1, 0, copy.id)
+
+
 def keep_order(copy: Copy) -> tuple:
     """The earliest run comes first. The posting date and the id break ties."""
     posted = copy.ad["posted_at"]
-    number = copy.id.split(":", 1)[1]
-    by_id = (0, int(number), "") if number.isdecimal() else (1, 0, copy.id)
     return (
         run_number(copy.first_run),
         posted is None,
         posted.timestamp() if posted else 0,
-        by_id,
-        copy.id,
+        _by_id(copy),
+    )
+
+
+def _link_order(copy: Copy) -> tuple:
+    """The copy seen last comes first. The latest posting date and the lowest id break ties."""
+    posted = copy.ad["posted_at"]
+    return (
+        -run_number(copy.last_run),
+        posted is None,
+        -posted.timestamp() if posted else 0,
+        _by_id(copy),
     )
 
 
@@ -180,8 +202,39 @@ def _joined(groups: list[list[Copy]], reason: str) -> list[Copy]:
     return sorted([*first, *moved], key=keep_order)
 
 
-def _clean_ad(copies: list[Copy]) -> CleanAd:
-    """The kept copy's values. Its gaps are filled from the next copies in order."""
+def _newest_link(copies: list[Copy]) -> Copy | None:
+    """The copy whose link the clean ad takes. None means that the kept copy's link stays.
+
+    Only copies from the kept copy's source count. A copy without a link is passed over.
+    """
+    kept = copies[0]
+    linked = [c for c in copies if c.ad["source"] == kept.ad["source"] and c.ad["url"]]
+    if not linked:
+        return None
+    newest = min(linked, key=_link_order)
+    return None if kept in linked and kept.last_run == newest.last_run else newest
+
+
+def _newest_run(copies: list[Copy], last_runs: Mapping[str, str]) -> str | None:
+    """The run that makes a job a newest one. Seeing one of its copies is enough.
+
+    `last_runs` names each source's last complete run. A source without one counts whole.
+    """
+    found = []
+    for copy in copies:
+        run = last_runs.get(copy.ad["source"])
+        if run is None:
+            found.append(copy.last_run)
+        elif run in copy.runs:
+            found.append(run)
+    return max(found, key=run_number, default=None)
+
+
+def _clean_ad(copies: list[Copy], last_runs: Mapping[str, str]) -> CleanAd:
+    """The kept copy's values. Its gaps are filled from the next copies in order.
+
+    The link is the only value a newer copy replaces.
+    """
     kept, *others = copies
     ad, steps = dict(kept.ad), list(kept.steps)
 
@@ -203,26 +256,44 @@ def _clean_ad(copies: list[Copy]) -> CleanAd:
             donor = next((c for c in others if any(c.ad[f] is not None for f in fields)), None)
             if donor:
                 take("fill_gap", fields, donor)
+    if newest := _newest_link(copies):
+        take("newest_link", ("url",), newest)
     return CleanAd(
         id=kept.id,
         first_run=kept.first_run,
         last_run=max((copy.last_run for copy in copies), key=run_number),
         ad=ad,
         copies=(replace(kept, steps=tuple(steps)), *others),
+        newest_run=_newest_run(copies, last_runs),
     )
 
 
-def merge(raw_ads: Iterable[Mapping[str, Any]]) -> tuple[list[CleanAd], list[Dropped]]:
-    """Cleans the raw ads, drops the unusable ones and merges the copies of each job."""
+def merge(
+    raw_ads: Iterable[Mapping[str, Any]], last_runs: Mapping[str, str] | None = None
+) -> tuple[list[CleanAd], list[Dropped]]:
+    """Cleans the raw ads, drops the unusable ones and merges the copies of each job.
+
+    `last_runs` names the last complete run of each source that has sweeps or crawls.
+    """
     copies, dropped = [], []
     for raw in raw_ads:
         cleaned = clean_ad(raw)
-        copy = Copy(raw["_id"], raw["first_seen"], raw["last_seen"], cleaned.ad, cleaned.steps)
+        copy = Copy(
+            raw["_id"],
+            raw["first_seen"],
+            raw["last_seen"],
+            cleaned.ad,
+            cleaned.steps,
+            runs=frozenset(sighting["run"] for sighting in raw["trail"]["sightings"]),
+        )
         reason = _drop_reason(copy.ad)
         if reason:
             dropped.append(Dropped(copy, reason))
         else:
             copies.append(copy)
     jobs = _across_sources(_inside_a_source(copies))
-    ads = sorted((_clean_ad(job) for job in jobs), key=lambda clean: keep_order(clean.copies[0]))
+    ads = sorted(
+        (_clean_ad(job, last_runs or {}) for job in jobs),
+        key=lambda clean: keep_order(clean.copies[0]),
+    )
     return ads, sorted(dropped, key=lambda drop: keep_order(drop.copy))

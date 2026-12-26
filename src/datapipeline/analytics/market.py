@@ -35,9 +35,11 @@ def _same_key(fields: Group) -> dict[str, str]:
 
 
 def count_ads(fields: Group) -> list[dict[str, Any]]:
+    """All ads and the newest ones among them."""
+    is_newest = {"$cond": [{"$eq": ["$newest_run", None]}, 0, 1]}
     return [
         {"$match": {"country": {"$ne": None}}},
-        {"$group": {"_id": _key(fields), "ads": {"$sum": 1}}},
+        {"$group": {"_id": _key(fields), "ads": {"$sum": 1}, "newest": {"$sum": is_newest}}},
     ]
 
 
@@ -150,9 +152,14 @@ def adzuna_totals(run_id: str) -> list[dict[str, Any]]:
     ]
 
 
-def last_full_sweep(runs: Collection) -> str | None:
-    """The newest complete Adzuna run. Runs stored before the source field are Adzuna's."""
-    query = {"state": COMPLETE, "source": {"$in": [ADZUNA, None]}}
+def newest_sweep(runs: Collection, ads: Collection) -> str | None:
+    """The complete sweep that the newest Adzuna ads name.
+
+    A later sweep counts once the clean ads hold it. Runs stored before the source field are
+    Adzuna's.
+    """
+    named = ads.distinct("newest_run", {"source": ADZUNA})
+    query = {"_id": {"$in": named}, "state": COMPLETE, "source": {"$in": [ADZUNA, None]}}
     run = runs.find_one(query, sort=[("number", -1)])
     return run["_id"] if run else None
 
@@ -160,7 +167,7 @@ def last_full_sweep(runs: Collection) -> str | None:
 def market(store: RawStore, clean: CleanAds, fields: Group) -> dict[Group, dict[str, Any]]:
     """Every group's numbers under its country or its country and category."""
     pipelines = [(clean.ads, build(fields)) for build in (count_ads, pay, skills)]
-    sweep = last_full_sweep(store.runs) if fields == CATEGORY else None
+    sweep = newest_sweep(store.runs, clean.ads) if fields == CATEGORY else None
     if sweep:
         pipelines.append((store.pages, adzuna_totals(sweep)))
     found: dict[Group, dict[str, Any]] = {}

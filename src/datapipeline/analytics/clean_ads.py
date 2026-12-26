@@ -11,7 +11,7 @@ from pymongo.database import Database
 
 from datapipeline.tables.schema import AD_COLUMNS
 
-COLUMNS = ("_id", *AD_COLUMNS, "first_run", "last_run")
+COLUMNS = ("_id", *AD_COLUMNS, "first_run", "last_run", "newest_run")
 MARKS = ("pay_is_estimate", "is_remote")
 
 
