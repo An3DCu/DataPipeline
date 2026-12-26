@@ -461,7 +461,9 @@ The first runs the unit tests on hand-built data and the samples. The second run
 - Selling as a Career's item page declares it public domain.
 - The whisper.cpp model is ggerganov's ggml copy of OpenAI's Whisper small. It's under MIT.
 - The search model is intfloat's [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small). It's under MIT.
-- ONNX Runtime runs the search model. The code sets `ORT_DISABLE_TELEMETRY` before it loads. That turns off its usage data for Microsoft.
+- The search vectors sit in [Chroma](https://github.com/chroma-core/chroma). It's under Apache-2.0.
+- ONNX Runtime runs the search model. It's under MIT.
+- The code sets `ORT_DISABLE_TELEMETRY` before ONNX Runtime loads. Its privacy page says that this turns its telemetry off.
 - PyAV's wheel bundles FFmpeg with the GPL codecs libx264 and libx265.
 - FFmpeg can load an NVIDIA driver's files when they're already installed. No NVIDIA file comes with the packages.
 - No photo, soundtrack, film or model is in this repo.
