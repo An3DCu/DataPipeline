@@ -19,6 +19,7 @@ from datapipeline.web import search
 from datapipeline.web.ads import AdReader, Moved, NoAd, NotReady
 from datapipeline.web.app import create_app
 from datapipeline.web.search import Searcher
+from datapipeline.web.views import Views
 from test_run_index import Setup
 
 HOME = "http://127.0.0.1:8000"
@@ -92,7 +93,8 @@ class Api:
         setup = self.setup
         self.searcher = Searcher(setup.store, setup.clean, setup.folder, setup.model)
         self.ads = Ads()
-        self.app = create_app(self.searcher, Market(), self.ads)
+        views = Views(setup.store, setup.clean, frozenset())
+        self.app = create_app(self.searcher, Market(), self.ads, views)
         self.client = TestClient(self.app, base_url=HOME, raise_server_exceptions=False)
 
     def get(self, path, **options):
@@ -289,7 +291,8 @@ def test_a_closed_port_counts_as_down(api, down):
     clean = CleanAds(connect(mongo_settings(wrong))) if down == "MongoDB" else api.setup.clean
     store = RawStore(connect(mongo_settings(wrong)))
     reader = AdReader(store, clean, lambda: mysql.connect(mysql_settings(wrong)))
-    client = TestClient(create_app(api.searcher, Market(), reader), base_url=HOME)
+    views = Views(store, clean, frozenset())
+    client = TestClient(create_app(api.searcher, Market(), reader, views), base_url=HOME)
     answer = client.get("/api/ads/adzuna:5")
     assert (answer.status_code, answer.json()) == (503, {"detail": f"{down} isn't answering."})
 
@@ -313,6 +316,8 @@ def test_another_host_name_is_refused(api, host):
     line = "This server only answers to 127.0.0.1 and localhost."
     for path in ("/api/market", "/api/ads/adzuna:5", "/openapi.json", "/nothing"):
         assert api.get(path, headers={"host": host}) == (400, {"detail": line})
+    answer = api.client.get("/", headers={"host": host})
+    assert answer.headers["content-security-policy"].startswith("default-src 'none'")
 
 
 def test_no_other_site_gets_leave_to_read_an_answer(api):

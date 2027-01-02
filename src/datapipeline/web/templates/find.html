@@ -1,0 +1,5 @@
+<form class="find" action="/" method="get" role="search">
+  <input type="text" name="words" value="{{ words }}" aria-label="What to search for" maxlength="200">
+  <button>Search</button>
+  <label><input type="checkbox" name="older" value="on"{% if older %} checked{% endif %}> Older ads too</label>
+</form>

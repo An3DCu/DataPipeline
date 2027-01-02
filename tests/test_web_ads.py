@@ -110,7 +110,8 @@ def test_the_trail_of_a_merged_ad(store, tables, clean_ads, ads):
     year = {"rule": "pay_year_range", "field": "pay_period", "before": None, "after": "year"}
     marker = {"rule": "title_gender_marker", "field": "title", "from_id": None}
     marker |= {"before": "Data Engineer (m/w/d)", "after": "Data Engineer"}
-    first = {"run": "r0001", "at": "2026-12-01T08:00:00Z", "sha256": sha1, "changed": {}}
+    plain = {"read_from": None, "estimated": []}
+    first = {"run": "r0001", "at": "2026-12-01T08:00:00Z", "sha256": sha1, "changed": {}} | plain
     first["file"] = "adzuna/r0001/de/it-jobs/01.json"
     assert copies == [
         {
@@ -126,8 +127,10 @@ def test_the_trail_of_a_merged_ad(store, tables, clean_ads, ads):
                     "file": "adzuna/r0002/de/it-jobs/01.json",
                     "sha256": sha2,
                     "changed": {"place": "Hamburg", "region": "Hamburg", "pay_min": 50000},
-                },
+                }
+                | plain,
             ],
+            "rereads": [],
         },
         {
             "id": "adzuna:8",
@@ -135,6 +138,7 @@ def test_the_trail_of_a_merged_ad(store, tables, clean_ads, ads):
             "merged_by": "same_place",
             "steps": [year | {"from_id": None}],
             "seen": [first],
+            "rereads": [],
         },
     ]
 
@@ -214,6 +218,34 @@ def store_fields(source, source_id):
     known = {"source": source, "source_id": source_id, "company": "Kantine Nord"}
     known |= {"title": f"Cook for a {source}"}
     return dict.fromkeys(AD_FIELDS) | {"category": "it-jobs", "country": "de"} | known
+
+
+@pytest.mark.stores
+def test_the_trail_says_how_a_page_was_read_and_what_a_reread_did(store, tables, clean_ads, ads):
+    run = store.start_run(FIRST, "workingnomads")
+    request = {"url": "https://example.org/jobs/cook-7"}
+    page, sha = store.save_html_page(run, "workingnomads", "job", request, b"<h1>Cook</h1>", FIRST)
+    html = {"read_from": "html", "estimated": ["posted_at"]}
+    for number in (7, 8):
+        fields = store_fields("workingnomads", f"cook-{number}") | {"title": f"Cook {number}"}
+        store.record_ad(run, page, sha, request, fields, FIRST, read=html)
+    again = store.start_run(SECOND, "reread")
+    block = {"read_from": "block"}
+    better = store_fields("workingnomads", "cook-7") | {"title": "Cook 7", "salary_min": 50000}
+    assert store.correct_ad("workingnomads:cook-7", again, page, better, SECOND, read=block)
+    store.note_added("workingnomads:cook-8", again, page, SECOND, html)
+    assert Cleaner(store, tables, clean_ads, out=[].append).run()
+
+    (kept,) = ads.answer("workingnomads:cook-7")["copies"]
+    file = "workingnomads/r0001/jobs/cook-7.html"
+    ((seen),) = kept["seen"]
+    assert (seen["read_from"], seen["estimated"]) == ("html", ["posted_at"])
+    look = {"run": "r0002", "at": "2026-12-15T08:00:07Z", "file": file}
+    assert kept["rereads"] == [
+        look | {"changed": {"pay_min": None}, "read_from": "block", "estimated": [], "added": False}
+    ]
+    (kept,) = ads.answer("workingnomads:cook-8")["copies"]
+    assert kept["rereads"] == [look | {"changed": {}, "added": True} | html]
 
 
 @pytest.mark.stores

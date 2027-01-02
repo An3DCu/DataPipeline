@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "ad_parts.html" as parts %}
+{% block title %}{{ words }} at DataPipeline{% endblock %}
+{% block find %}{% include "find.html" %}{% endblock %}
+{% block main %}
+<h1 class="unseen">Job ads for {{ words }}</h1>
+<p class="soft">{{ covered }}</p>
+<ol class="hits">
+{% for ad in ads %}
+  <li{% if not ad.newest %} class="older"{% endif %}>
+    <svg class="mini" width="44" height="74" viewBox="0 0 44 74" aria-hidden="true">
+      <path class="line" d="M17 11V64"/>
+      {% if ad.merged %}<path class="branch" d="M34 12V20Q34 32 17 38"/><circle cx="34" cy="11" r="6"/>{% endif %}
+      <circle cx="17" cy="11" r="6"/><circle class="end" cx="17" cy="63" r="8"/>
+    </svg>
+    <div>
+      <h2><a href="{{ ad.address }}">{{ ad.title }}</a></h2>
+      <p>{{ ad.where }}</p>
+      <p>{{ parts.pay(ad) }}</p>
+      {% if ad.text %}<p class="soft">{{ ad.text }}</p>{% endif %}
+    </div>
+    <div class="source">{{ parts.source(ad) }}</div>
+  </li>
+{% endfor %}
+</ol>
+{% if media %}
+<h2 class="part">Films and photos</h2>
+<ul class="media">
+{% for one in media %}
+  <li>
+    {% if one.picture %}<img src="{{ one.picture }}" alt="">{% endif %}
+    <div>
+      <h3>{{ one.title }}</h3>
+      <p>{{ one.what }}</p>
+      <p class="soft">{{ one.credit }}</p>
+      {% if one.link %}<p><a href="{{ one.link }}">See it at {{ one.place }}</a></p>{% endif %}
+    </div>
+  </li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

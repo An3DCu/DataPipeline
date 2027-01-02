@@ -53,6 +53,11 @@ class Searcher:
             "media": [{name: one[name] for name in MEDIA_SHOWN} for one in found.media],
         }
 
+    def newest(self) -> int:
+        """How many ads a search covers."""
+        with self._lock:
+            return self._current().count(older=False)
+
     def _search(self, words: str, *, older: bool) -> tuple[Found, int, int]:
         with self._lock:
             index = self._current()

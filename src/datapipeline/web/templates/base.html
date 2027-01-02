@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}DataPipeline{% endblock %}</title>
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/page.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header>
+    <a class="name" href="/">DataPipeline</a>
+    <nav>
+      <a href="/"{% if on == "search" %} aria-current="page"{% endif %}>Search</a>
+      <a href="/market"{% if on == "market" %} aria-current="page"{% endif %}>Market</a>
+    </nav>
+  </header>
+  {% block find %}{% endblock %}
+  <main>
+    {% block main %}{% endblock %}
+  </main>
+  <footer>
+    The job ads, the counts and the pay come from <a href="https://www.adzuna.co.uk/">The Adzuna API</a>.
+    Remote jobs come from <a href="https://www.workingnomads.com/">Working Nomads</a>.
+  </footer>
+</body>
+</html>

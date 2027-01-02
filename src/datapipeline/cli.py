@@ -58,6 +58,7 @@ from datapipeline.web.market import MarketReader
 from datapipeline.web.search import Searcher
 from datapipeline.web.server import HOST, PORT, PortProblem, listen, port_number
 from datapipeline.web.server import serve as run_server
+from datapipeline.web.views import Views, sample_hashes
 
 STAGES = (
     "collect",
@@ -105,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     finder.add_argument(
         "--older", action="store_true", help="Adds the ads that the newest runs didn't see."
     )
-    about = "Serves the search, the market numbers and the ads as JSON."
+    about = "Serves the page and the same data as JSON."
     server = commands.add_parser("serve", help=about, description=about)
     server.add_argument(
         "--port",
@@ -475,8 +476,10 @@ def serve(values: dict[str, str], port: int) -> int:
     clean_ads = CleanAds(store.ads.database)
     searcher = Searcher(store, clean_ads, IndexFolder(project / SEARCH), Model(models, entries))
     ads = AdReader(store, clean_ads, lambda: mysql.CleanTables(mysql.connect(settings)))
-    app = create_app(searcher, MarketReader(store, clean_ads), ads)
-    print(f"The API is at http://{HOST}:{port}/api. Ctrl+C stops it.", flush=True)
+    samples = sample_hashes([project / SAMPLE_DOCUMENTS, project / SAMPLE_SCANS])
+    views = Views(store, clean_ads, samples)
+    app = create_app(searcher, MarketReader(store, clean_ads), ads, views)
+    print(f"The page is at http://{HOST}:{port}. Ctrl+C stops it.", flush=True)
     try:
         run_server(app, taken)
     finally:
