@@ -52,6 +52,12 @@ from datapipeline.show_search import Search
 from datapipeline.sources import audio, ocr
 from datapipeline.sources.adzuna import AdzunaClient
 from datapipeline.tables import mysql
+from datapipeline.web.ads import AdReader
+from datapipeline.web.app import create_app
+from datapipeline.web.market import MarketReader
+from datapipeline.web.search import Searcher
+from datapipeline.web.server import HOST, PORT, PortProblem, listen, port_number
+from datapipeline.web.server import serve as run_server
 
 STAGES = (
     "collect",
@@ -75,8 +81,6 @@ SEARCH = Path("data") / "search"
 AUTHENTICATION_FAILED = 18
 # MySQL answers with this code when a password is wrong.
 ACCESS_DENIED = 1045
-# PyMySQL's codes for a server that can't be reached or drops the login.
-NO_ANSWER = (2003, 2013)
 # The archive answers with one of these when a key is wrong.
 WRONG_KEYS = ("InvalidAccessKeyId", "SignatureDoesNotMatch", "AccessDenied")
 
@@ -101,12 +105,22 @@ def main(argv: list[str] | None = None) -> int:
     finder.add_argument(
         "--older", action="store_true", help="Adds the ads that the newest runs didn't see."
     )
+    about = "Serves the search, the market numbers and the ads as JSON."
+    server = commands.add_parser("serve", help=about, description=about)
+    server.add_argument(
+        "--port",
+        type=port_number,
+        default=PORT,
+        help=f"The port the server uses. It's {PORT} without this.",
+    )
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()
         return 0
     if args.command == "search":
         return search(load_settings(), " ".join(args.words), older=args.older)
+    if args.command == "serve":
+        return serve(load_settings(), args.port)
     if args.folder is not None and args.stage not in ("documents", "scans"):
         run.error("--folder only goes with run documents and run scans.")
     if args.country is not None and args.stage != "market":
@@ -431,6 +445,45 @@ def search(values: dict[str, str], words: str, *, older: bool) -> int:
     return 0 if finder.run(words, older=older) else 1
 
 
+def serve(values: dict[str, str], port: int) -> int:
+    """`serve`. The stores, the model's files and the port are checked before it starts."""
+    try:
+        mongo = mongo_settings(values)
+        settings = mysql_settings(values)
+    except MissingSetting as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    project = project_folder() or Path.cwd()
+    models = project / FOLDERS["search"]
+    entries = model_entries(read_manifest(project / MANIFEST))
+    problem = files_problem(models, entries)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    store = open_store(mongo)
+    if store is None:
+        return 1
+    tables = open_tables(settings)
+    if tables is None:
+        return 1
+    tables.connection.close()
+    try:
+        taken = listen(port)
+    except PortProblem as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    clean_ads = CleanAds(store.ads.database)
+    searcher = Searcher(store, clean_ads, IndexFolder(project / SEARCH), Model(models, entries))
+    ads = AdReader(store, clean_ads, lambda: mysql.CleanTables(mysql.connect(settings)))
+    app = create_app(searcher, MarketReader(store, clean_ads), ads)
+    print(f"The API is at http://{HOST}:{port}/api. Ctrl+C stops it.", flush=True)
+    try:
+        run_server(app, taken)
+    finally:
+        searcher.close()
+    return 0
+
+
 def open_store(mongo: MongoSettings) -> RawStore | None:
     """The raw store once MongoDB answers. None after saying why it can't be reached."""
     db = connect(mongo)
@@ -466,7 +519,7 @@ def open_tables(settings: MySQLSettings) -> mysql.CleanTables | None:
                 "MySQL turned the app account down. Check MYSQL_APP_PASSWORD in .env.",
                 file=sys.stderr,
             )
-        elif problem.args[0] in NO_ANSWER:
+        elif problem.args[0] in mysql.NO_ANSWER:
             print(
                 f"MySQL isn't answering on {settings.host}:{settings.port}. "
                 "Start it with docker compose up -d.",
