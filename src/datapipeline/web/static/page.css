@@ -210,7 +210,7 @@ footer {
   gap: 6px 16px;
 }
 
-main > .source {
+.halves .source {
   margin: 10px 0 14px;
 }
 
@@ -507,6 +507,58 @@ summary {
 .h9 {
   background: #006b60;
   color: #ffffff;
+}
+
+/* A wide window gets two columns. The hits are read across. */
+@media (min-width: 1300px) {
+  main {
+    max-width: none;
+  }
+
+  .halves, .hits {
+    display: grid;
+    gap: 0 64px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  * + .halves {
+    margin-top: 24px;
+  }
+
+  .halves > section > :first-child, .halves > section > .wide:first-child table {
+    margin-top: 0;
+  }
+
+  .bars li, .pay li {
+    grid-template-columns: 220px 1fr;
+  }
+
+  .media {
+    display: grid;
+    gap: 0 32px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* A page with one half fills the window with it. */
+  .halves > section:only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The ad stays in view beside a long trail. In a low window its end would be out of reach. */
+@media (min-width: 1300px) and (min-height: 760px) {
+  .stays {
+    align-self: start;
+    position: sticky;
+    top: 24px;
+  }
+}
+
+/* Half the numbers have room under a chart in a narrow column. */
+@media (min-width: 1300px) and (max-width: 1599px) {
+  .scale text:nth-child(even) {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {

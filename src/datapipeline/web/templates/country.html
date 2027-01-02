@@ -12,6 +12,8 @@
 <p><a href="/market">All countries</a></p>
 <h1>{{ name[0] | upper }}{{ name[1:] }}</h1>
 <p class="soft">{{ newest }} newest ads and {{ every }} in all.</p>
+<div class="halves">
+<section>
 <h2 class="part">Pay a year in {{ currency }}</h2>
 {% if pay %}
 <p class="soft">The line covers the middle half of the ads. The dot is the middle one. Pay is hidden under 10 such ads or when one company has over half of them.</p>
@@ -42,6 +44,9 @@
 {% else %}
 <p class="soft">Pay is hidden in every category. It shows from 10 ads that state both ends.</p>
 {% endif %}
+</section>
+{% if skills or on_adzuna %}
+<section>
 {% if skills %}
 <h2 class="part">Top skills</h2>
 <p class="soft">Ads that name the skill. Older ones count.</p>
@@ -52,4 +57,7 @@
 <p class="soft">Adzuna's own total for each category in the sweep that newest counts.</p>
 {{ bars(on_adzuna) }}
 {% endif %}
+</section>
+{% endif %}
+</div>
 {% endblock %}

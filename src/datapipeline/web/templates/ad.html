@@ -3,12 +3,16 @@
 {% block title %}{{ ad.title }} at DataPipeline{% endblock %}
 {% block find %}{% include "find.html" %}{% endblock %}
 {% block main %}
+<div class="halves">
+<section class="stays">
 <h1>{{ ad.title }}</h1>
 <p class="lead">{{ ad.where }}</p>
 <p class="lead">{{ parts.pay(ad) }}</p>
 <div class="source">{{ parts.source(ad) }}</div>
 {% if ad.text %}<p class="text">{{ ad.text }}</p>{% endif %}
 <p class="soft">{{ facts | join(" ") }}</p>
+</section>
+<section>
 <h2 class="part">How this ad came to be</h2>
 <p class="soft">{{ summary }}</p>
 <ol class="trail">
@@ -22,4 +26,6 @@
   </li>
 {% endfor %}
 </ol>
+</section>
+</div>
 {% endblock %}
