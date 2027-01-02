@@ -10,6 +10,7 @@ from bson import ObjectId
 from fastapi.testclient import TestClient
 from PIL import ImageFont
 
+from datapipeline.config import COUNTRIES
 from datapipeline.web.ads import Moved, NoAd, NotReady
 from datapipeline.web.app import create_app
 from datapipeline.web.search import Searcher
@@ -446,6 +447,39 @@ def test_the_pages_have_a_light_and_a_dark_version(pages):
     for shade in range(1, 10):
         assert f".h{shade} {{" in light
         assert f".h{shade} {{" in dark
+
+
+def test_a_wide_window_gets_two_columns(pages):
+    pages.ads.answer_or_problem = ad_page()
+    halves = {"/ads/adzuna:1": ("<h1>", "trail"), "/market": ("Lower quarter", "Skills in the")}
+    halves["/market/de"] = ("Pay a year", "Top skills")
+    for path, (left, right) in halves.items():
+        inside = pages.get(path).split('<div class="halves">')[1]
+        one, two = re.findall(r"<section.*?</section>", inside, flags=re.S)
+        assert (left in one, right in two) == (True, True)
+    sheet = pages.client.get("/static/page.css").text
+    wide = sheet.split("@media (min-width: 1300px) {")[1]
+    both = r"\.halves, \.hits \{[^}]*grid-template-columns: repeat\(2,"
+    assert re.search(both, wide)
+    # The hits stand in the order of the search. The browser fills each row first.
+    assert "grid-auto-flow" not in wide
+    # The ad stands still beside its trail. In a low window it scrolls along.
+    assert '<section class="stays">' in pages.get("/ads/adzuna:1")
+    tall = sheet.split("@media (min-width: 1300px) and (min-height: 760px) {")[1].split("\n}\n")[0]
+    assert re.search(r"\.stays \{[^}]*position: sticky;", tall)
+    assert sheet.count("sticky") == 1
+
+
+def test_a_page_without_a_second_half_has_one_section(pages):
+    """An empty half would leave the right side of a wide window blank."""
+    assert pages.get("/market/nl").count("<section") == 1
+    pages.market.countries = lambda: {
+        "countries": [group(country=code) for code in COUNTRIES],
+        "no_country": 0,
+    }
+    assert pages.get("/market").count("<section") == 1
+    sheet = pages.client.get("/static/page.css").text
+    assert re.search(r"section:only-child \{\s*grid-column: 1 / -1;", sheet)
 
 
 def test_the_pages_stay_out_of_the_apis_description(pages):

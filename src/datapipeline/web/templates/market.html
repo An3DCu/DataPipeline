@@ -3,6 +3,8 @@
 {% block main %}
 <h1>The market in eight countries</h1>
 <p class="soft">Newest counts the ads that the last full sweep or crawl saw.</p>
+<div class="halves">
+<section>
 <div class="wide">
 <table>
   <tr><th scope="col">Country</th><th scope="col">Newest</th><th scope="col">All</th><th scope="col">Paid</th><th scope="col">Lower quarter</th><th scope="col">Middle</th><th scope="col">Upper quarter</th><th scope="col"><span class="unseen">Currency</span></th></tr>
@@ -13,7 +15,9 @@
 </div>
 <p class="small soft note">Pay is a year's pay from all ads that state both ends. Estimates don't count. A sweep takes {{ it_pages }} pages of IT jobs and {{ pages }} of each other category. Pay per country leans on IT.
 {% if no_country == 1 %}1 ad names no single country. It isn't in the table.{% elif no_country %}{{ "{:,}".format(no_country) }} ads name no single country. They aren't in the table.{% endif %}</p>
+</section>
 {% if grid %}
+<section>
 <h2 class="part">Skills in the ads</h2>
 <p class="soft">Ads per 1,000 that name the skill. A dash means under 5 ads.</p>
 <div class="wide">
@@ -24,5 +28,7 @@
   {% endfor %}
 </table>
 </div>
+</section>
 {% endif %}
+</div>
 {% endblock %}
