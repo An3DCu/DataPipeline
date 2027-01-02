@@ -3,6 +3,7 @@
 Nothing here came from Adzuna.
 """
 
+import contextlib
 import json
 
 import pytest
@@ -12,6 +13,15 @@ from datapipeline.config import archive_settings, load_settings, mongo_settings,
 from datapipeline.raw import s3
 from datapipeline.raw.mongo import RawStore, connect
 from datapipeline.tables import mysql
+
+
+@contextlib.contextmanager
+def no_ctrl_c_gets_out():
+    """A Ctrl+C that gets out of the code would end pytest. This turns it into a failed test."""
+    try:
+        yield
+    except KeyboardInterrupt:
+        pytest.fail("The Ctrl+C got out.")
 
 
 def adzuna_result(**changes):

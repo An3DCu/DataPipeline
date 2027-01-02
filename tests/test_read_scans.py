@@ -12,10 +12,11 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from conftest import no_ctrl_c_gets_out
 from datapipeline.cli import read_scans
 from datapipeline.config import load_settings
 from datapipeline.read_scans import ScanReader
-from datapipeline.runs import COMPLETE
+from datapipeline.runs import COMPLETE, PARTIAL
 from datapipeline.sources import ocr
 
 pytestmark = pytest.mark.stores
@@ -224,3 +225,30 @@ def test_a_scan_gives_an_ad_once_and_then_a_sighting(store, tmp_path):
     assert [sighting.get("low_confidence") for sighting in sightings] == [None, True]
     assert sightings[0]["request"] == {"file": "flyer-pol.png"}
     assert sightings[0]["raw_page"] == store.files.find_one({"run": "r0001"})["_id"]
+
+
+def test_ctrl_c_saves_a_partial_run(store):
+    def stop_at_dutch(image, language):
+        if language == "nld":
+            raise KeyboardInterrupt
+        return stand_in(image, language)
+
+    machine, lines, errors = reader(store, SCANS)
+    machine.reader = stop_at_dutch
+    with no_ctrl_c_gets_out():
+        assert machine.run() == PARTIAL
+    assert errors == []
+    assert lines == [
+        "Reading run r0001: 7 scans in samples/scans.",
+        "",
+        "The batch is partial. It stopped at flyer-3-nld.jpg.",
+        "It was stopped by hand.",
+        "The next run scans reads every file again.",
+    ]
+    run = store.runs.find_one({"_id": "r0001"})
+    assert (run["state"], run["stopped_at"]) == (PARTIAL, {"file": "flyer-3-nld.jpg"})
+    # The two flyers before it are kept. The one that was cut off isn't.
+    assert sorted(kept["name"] for kept in store.files.find()) == [
+        "flyer-1-eng.jpg",
+        "flyer-2-deu.jpg",
+    ]

@@ -117,21 +117,15 @@ class Collector:
         Returns the run's state at the end. None means nothing was called.
         """
         unfinished = self.store.unfinished_run()
-        if unfinished:
-            run_id = unfinished["_id"]
-            todo = remaining_requests(self.plan, self.store.pages_done(run_id))
-        else:
-            todo = list(self.plan)
-
+        todo = self._todo(unfinished)
         used = self.store.calls_used(self.now())
-        if not fits(len(todo), used, self.limit):
-            self.out(
-                f"This sweep needs {number(len(todo))} calls. "
-                f"The month has {number(calls_left(used, self.limit))} left. Nothing was called."
-            )
+        problem = self._no_room(len(todo), used)
+        if problem is not None:
+            self.out(problem)
             return None
 
         if unfinished:
+            run_id = unfinished["_id"]
             self.store.reopen_run(run_id)
             where = f" at {place(todo[0])}" if todo else ""
             calls = plural(len(todo), "call", "calls")
@@ -185,6 +179,25 @@ class Collector:
         self.store.finish_run(run_id, COMPLETE, self.now())
         self.out(f"The batch is complete. Calls left this month: {self._left()}.")
         return COMPLETE
+
+    def no_room(self) -> str | None:
+        """The words when the month's calls can't cover the sweep. None when they can."""
+        todo = self._todo(self.store.unfinished_run())
+        return self._no_room(len(todo), self.store.calls_used(self.now()))
+
+    def _todo(self, unfinished: dict[str, Any] | None) -> list[dict[str, Any]]:
+        """The pages that an unfinished sweep still needs. Without one it's the whole plan."""
+        if unfinished is None:
+            return list(self.plan)
+        return remaining_requests(self.plan, self.store.pages_done(unfinished["_id"]))
+
+    def _no_room(self, needed: int, used: int) -> str | None:
+        if fits(needed, used, self.limit):
+            return None
+        return (
+            f"This sweep needs {number(needed)} calls. "
+            f"The month has {number(calls_left(used, self.limit))} left. Nothing was called."
+        )
 
     def _left(self) -> str:
         return number(calls_left(self.store.calls_used(self.now()), self.limit))

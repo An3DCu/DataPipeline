@@ -1,7 +1,7 @@
 """Reads scanned job postings from a folder into the raw store. It prints the summary too."""
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,7 +9,7 @@ from pathlib import Path
 from datapipeline.collect import plural
 from datapipeline.raw.mongo import RawStore
 from datapipeline.read_documents import MAX_FILE_MB
-from datapipeline.runs import COMPLETE
+from datapipeline.runs import COMPLETE, PARTIAL
 from datapipeline.sources import ocr, scan_ads
 
 KIND_NAMES = "PNG, JPEG, TIFF or PDF"
@@ -69,6 +69,20 @@ def no_check(packs: set[str]) -> str | None:
     return None
 
 
+def folder_problem(folder: Path, shown: str) -> str | None:
+    """The words when the folder is missing or holds no scan. None when it holds one."""
+    if not folder.is_dir():
+        return f"{shown} doesn't exist. Nothing was read."
+    if not any(path.is_file() and path.suffix.lower() in ocr.KINDS for path in folder.iterdir()):
+        return f"{shown} has no {KIND_NAMES} files. Nothing was read."
+    return None
+
+
+def packs_of(files: Iterable[Path]) -> set[str]:
+    """The language packs that the names of these scans ask for."""
+    return {pack for path in files for pack in ocr.packs_for(ocr.language_for(path.name))}
+
+
 class ScanReader:
     def __init__(
         self,
@@ -98,17 +112,14 @@ class ScanReader:
 
     def run(self) -> str | None:
         """Reads every scan in the folder. None means nothing was read."""
-        if not self.folder.is_dir():
-            self.out(f"{self.shown} doesn't exist. Nothing was read.")
+        problem = folder_problem(self.folder, self.shown)
+        if problem is not None:
+            self.out(problem)
             return None
         files = sorted(path for path in self.folder.iterdir() if path.is_file())
         readable = [path for path in files if path.suffix.lower() in ocr.KINDS]
         skipped = len(files) - len(readable)
-        if not readable:
-            self.out(f"{self.shown} has no {KIND_NAMES} files. Nothing was read.")
-            return None
-        packs = {pack for path in readable for pack in ocr.packs_for(ocr.language_for(path.name))}
-        problem = self.ready(packs)
+        problem = self.ready(packs_of(readable))
         if problem is not None:
             self.err(problem)
             return None
@@ -120,40 +131,51 @@ class ScanReader:
         rows: list[Row] = []
         unreadable: list[str] = []
         too_big: list[tuple[str, str]] = []
-        for path in readable:
-            kind = ocr.KINDS[path.suffix.lower()]
-            language = ocr.language_for(path.name)
-            if path.stat().st_size > MAX_FILE_MB * 1024 * 1024:
-                too_big.append((path.name, f"is over {MAX_FILE_MB} MB"))
-                continue
-            body = path.read_bytes()
-            try:
-                pages = ocr.read(kind, body, language, self.reader)
-            except ocr.TooBig as reason:
-                too_big.append((path.name, str(reason)))
-                continue
-            except Exception:  # A broken file of any kind is kept and named. The batch goes on.
-                unreadable.append(path.name)
-                extra = {"language": language, "pages": []}
-                self.store.save_file(
-                    run_id, ocr.SOURCE, path.name, kind, body, None, self.now(), extra
+        current = ""
+        try:
+            for path in readable:
+                current = path.name
+                kind = ocr.KINDS[path.suffix.lower()]
+                language = ocr.language_for(path.name)
+                if path.stat().st_size > MAX_FILE_MB * 1024 * 1024:
+                    too_big.append((path.name, f"is over {MAX_FILE_MB} MB"))
+                    continue
+                body = path.read_bytes()
+                try:
+                    pages = ocr.read(kind, body, language, self.reader)
+                except ocr.TooBig as reason:
+                    too_big.append((path.name, str(reason)))
+                    continue
+                except Exception:  # A broken file of any kind is kept and named. The batch goes on.
+                    unreadable.append(path.name)
+                    extra = {"language": language, "pages": []}
+                    self.store.save_file(
+                        run_id, ocr.SOURCE, path.name, kind, body, None, self.now(), extra
+                    )
+                    continue
+                text = "\n\n".join(page.text for page in pages)
+                extra = {"language": language, "pages": [page.as_dict() for page in pages]}
+                at = self.now()
+                file_id, sha = self.store.save_file(
+                    run_id, ocr.SOURCE, path.name, kind, body, text, at, extra
                 )
-                continue
-            text = "\n\n".join(page.text for page in pages)
-            extra = {"language": language, "pages": [page.as_dict() for page in pages]}
-            at = self.now()
-            file_id, sha = self.store.save_file(
-                run_id, ocr.SOURCE, path.name, kind, body, text, at, extra
-            )
-            fields = scan_ads.ad_from_text(text, path.name)
-            ad = "none"
-            if fields is not None:
-                low_page = any(page.low_confidence for page in pages)
-                read = {"low_confidence": True} if low_page else None
-                request = {"file": path.name}
-                outcome = self.store.record_ad(run_id, file_id, sha, request, fields, at, read=read)
-                ad = "new" if outcome == "new" else "again"
-            rows.append(Row(path.name, language, pages, ad))
+                fields = scan_ads.ad_from_text(text, path.name)
+                ad = "none"
+                if fields is not None:
+                    low_page = any(page.low_confidence for page in pages)
+                    read = {"low_confidence": True} if low_page else None
+                    request = {"file": path.name}
+                    outcome = self.store.record_ad(
+                        run_id, file_id, sha, request, fields, at, read=read
+                    )
+                    ad = "new" if outcome == "new" else "again"
+                rows.append(Row(path.name, language, pages, ad))
+        except KeyboardInterrupt:
+            self.store.finish_run(run_id, PARTIAL, self.now(), {"file": current})
+            self.out(f"The batch is partial. It stopped at {current}.")
+            self.out("It was stopped by hand.")
+            self.out("The next run scans reads every file again.")
+            return PARTIAL
 
         for line in table_lines(rows):
             self.out(line)

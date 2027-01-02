@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from conftest import no_ctrl_c_gets_out
 from datapipeline.media import Entry
 from datapipeline.read_images import (
     ImageReader,
@@ -20,7 +21,8 @@ from datapipeline.read_images import (
     missing_line,
     table_lines,
 )
-from datapipeline.runs import COMPLETE
+from datapipeline.runs import COMPLETE, PARTIAL
+from datapipeline.sources import images
 
 AT = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 
@@ -180,3 +182,37 @@ def test_a_missing_listed_photo_stops_the_run_before_it_starts(store, tmp_path):
         "Run uv run python scripts/get_media.py --kind image first."
     ]
     assert store.runs.count_documents({}) == 0
+
+
+@pytest.mark.stores
+def test_ctrl_c_saves_a_partial_run(store, tmp_path, monkeypatch):
+    bodies = {name: photo_bytes(40, 30, shade) for name, shade in (("a.jpg", 10), ("b.jpg", 20))}
+    for name, body in bodies.items():
+        (tmp_path / name).write_bytes(body)
+    entries = [listed(name, body) for name, body in bodies.items()]
+    read = images.read
+
+    def stop_at_the_second(kind, body):
+        if body == bodies["b.jpg"]:
+            raise KeyboardInterrupt
+        return read(kind, body)
+
+    monkeypatch.setattr(images, "read", stop_at_the_second)
+    run, lines, errors = reader(store, tmp_path, entries)
+    with no_ctrl_c_gets_out():
+        assert run.run() == PARTIAL
+    assert errors == []
+    assert lines == [
+        "Reading run r0001: 2 photos in media/images.",
+        "",
+        "The batch is partial. It stopped at b.jpg.",
+        "It was stopped by hand.",
+        "The next run images reads the photos it didn't finish.",
+    ]
+    kept = store.runs.find_one({"_id": "r0001"})
+    assert (kept["state"], kept["stopped_at"]) == (PARTIAL, {"file": "b.jpg"})
+
+    monkeypatch.undo()
+    run, lines, _ = reader(store, tmp_path, entries)
+    assert run.run() == COMPLETE
+    assert lines[-3] == "all" + " " * 16 + "1 new, 1 seen again"

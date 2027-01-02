@@ -7,7 +7,7 @@ from pathlib import Path
 
 from datapipeline.collect import plural
 from datapipeline.raw.mongo import RawStore
-from datapipeline.runs import COMPLETE
+from datapipeline.runs import COMPLETE, PARTIAL
 from datapipeline.sources import documents
 
 # MongoDB keeps a document up to 16 MB. A larger file is named and left unread.
@@ -53,6 +53,17 @@ def end_words(skipped: int, unreadable: int, too_big: int, formulas_failed: int)
     return " ".join(words)
 
 
+def folder_problem(folder: Path, shown: str) -> str | None:
+    """The words when the folder is missing or holds no document. None when it holds one."""
+    if not folder.is_dir():
+        return f"{shown} doesn't exist. Nothing was read."
+    if not any(
+        path.is_file() and path.suffix.lower() in documents.KINDS for path in folder.iterdir()
+    ):
+        return f"{shown} has no PDF, DOCX or XLSX files. Nothing was read."
+    return None
+
+
 class DocumentReader:
     def __init__(
         self,
@@ -71,15 +82,13 @@ class DocumentReader:
 
     def run(self) -> str | None:
         """Reads every document in the folder. None means nothing was read."""
-        if not self.folder.is_dir():
-            self.out(f"{self.shown} doesn't exist. Nothing was read.")
+        problem = folder_problem(self.folder, self.shown)
+        if problem is not None:
+            self.out(problem)
             return None
         files = sorted(path for path in self.folder.iterdir() if path.is_file())
         readable = [path for path in files if path.suffix.lower() in documents.KINDS]
         skipped = len(files) - len(readable)
-        if not readable:
-            self.out(f"{self.shown} has no PDF, DOCX or XLSX files. Nothing was read.")
-            return None
 
         run_id = self.store.start_run(self.now(), documents.SOURCE)
         self.out(
@@ -93,37 +102,46 @@ class DocumentReader:
         unreadable: list[str] = []
         too_big: list[str] = []
         formulas_failed = 0
-        for path in readable:
-            kind = documents.KINDS[path.suffix.lower()]
-            if path.stat().st_size > MAX_FILE_MB * 1024 * 1024:
-                too_big.append(path.name)
-                continue
-            body = path.read_bytes()
-            try:
-                document = documents.read(kind, body)
-            except Exception:  # A broken file of any kind is kept and named. The batch goes on.
-                unreadable.append(path.name)
-                self.store.save_file(
-                    run_id, documents.SOURCE, path.name, kind, body, None, self.now()
+        current = ""
+        try:
+            for path in readable:
+                current = path.name
+                kind = documents.KINDS[path.suffix.lower()]
+                if path.stat().st_size > MAX_FILE_MB * 1024 * 1024:
+                    too_big.append(path.name)
+                    continue
+                body = path.read_bytes()
+                try:
+                    document = documents.read(kind, body)
+                except Exception:  # A broken file of any kind is kept and named. The batch goes on.
+                    unreadable.append(path.name)
+                    self.store.save_file(
+                        run_id, documents.SOURCE, path.name, kind, body, None, self.now()
+                    )
+                    continue
+                formulas_failed += document.formulas_failed
+                at = self.now()
+                file_id, sha = self.store.save_file(
+                    run_id, documents.SOURCE, path.name, kind, body, document.text, at
                 )
-                continue
-            formulas_failed += document.formulas_failed
-            at = self.now()
-            file_id, sha = self.store.save_file(
-                run_id, documents.SOURCE, path.name, kind, body, document.text, at
-            )
-            tally = Tally()
-            for number, posting in enumerate(document.postings, start=1):
-                fields = documents.ad_from_posting(posting, path.name, number)
-                request = {"file": path.name, "posting": number}
-                outcome = self.store.record_ad(run_id, file_id, sha, request, fields, at)
-                tally.postings += 1
-                if outcome == "new":
-                    tally.new += 1
-                else:
-                    tally.seen_again += 1
-            rows.append((path.name, tally))
-            total.add(tally)
+                tally = Tally()
+                for number, posting in enumerate(document.postings, start=1):
+                    fields = documents.ad_from_posting(posting, path.name, number)
+                    request = {"file": path.name, "posting": number}
+                    outcome = self.store.record_ad(run_id, file_id, sha, request, fields, at)
+                    tally.postings += 1
+                    if outcome == "new":
+                        tally.new += 1
+                    else:
+                        tally.seen_again += 1
+                rows.append((path.name, tally))
+                total.add(tally)
+        except KeyboardInterrupt:
+            self.store.finish_run(run_id, PARTIAL, self.now(), {"file": current})
+            self.out(f"The batch is partial. It stopped at {current}.")
+            self.out("It was stopped by hand.")
+            self.out("The next run documents reads every file again.")
+            return PARTIAL
 
         for line in table_lines(rows, total):
             self.out(line)

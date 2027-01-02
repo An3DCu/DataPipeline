@@ -26,6 +26,7 @@ from datapipeline.config import (
     MySQLSettings,
     adzuna_keys,
     archive_settings,
+    empty_line,
     load_settings,
     mongo_settings,
     monthly_call_limit,
@@ -34,15 +35,21 @@ from datapipeline.config import (
     tesseract_command,
 )
 from datapipeline.fill_archive import Archiver
-from datapipeline.media import FOLDERS, MANIFEST, read_manifest
+from datapipeline.media import FOLDERS, MANIFEST, Entry, read_manifest
 from datapipeline.raw import s3
 from datapipeline.raw.mongo import RawStore, connect
 from datapipeline.read_audio import AudioReader, model_problem
+from datapipeline.read_audio import missing_line as missing_audio
 from datapipeline.read_documents import DocumentReader
+from datapipeline.read_documents import folder_problem as documents_problem
 from datapipeline.read_images import ImageReader
-from datapipeline.read_scans import ScanReader
+from datapipeline.read_images import missing_line as missing_photos
+from datapipeline.read_scans import ScanReader, packs_of
+from datapipeline.read_scans import folder_problem as scans_problem
 from datapipeline.read_video import VideoReader
+from datapipeline.read_video import missing_line as missing_films
 from datapipeline.reread import Rereader
+from datapipeline.run_all import LOCAL, SITES, RunAll
 from datapipeline.runs import COMPLETE
 from datapipeline.scrape import Scraper
 from datapipeline.search.index import IndexFolder
@@ -93,13 +100,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--version", action="version", version=f"datapipeline {__version__}")
     commands = parser.add_subparsers(dest="command")
-    run = commands.add_parser(
-        "run", help="Runs one stage of the pipeline.", description="Runs one stage of the pipeline."
-    )
-    run.add_argument("stage", choices=STAGES)
+    about = "Runs one stage of the pipeline or all of them."
+    run = commands.add_parser("run", help=about, description=about)
+    run.add_argument("stage", choices=(*STAGES, "all"))
     run.add_argument("--folder", help="The folder run documents or run scans reads.")
     run.add_argument("--country", choices=COUNTRIES, help="The country run market shows.")
     run.add_argument("--fresh", action="store_true", help="Makes run index embed every text again.")
+    run.add_argument(
+        "--collect",
+        action="store_true",
+        help="Makes run all sweep Adzuna and crawl Working Nomads first.",
+    )
     about = "Searches the job ads, films and photos."
     finder = commands.add_parser("search", help=about, description=about)
     finder.add_argument("words", nargs="*", help="What to search for.")
@@ -128,29 +139,141 @@ def main(argv: list[str] | None = None) -> int:
         run.error("--country only goes with run market.")
     if args.fresh and args.stage != "index":
         run.error("--fresh only goes with run index.")
-    if args.stage == "scrape":
-        return scrape(load_settings())
-    if args.stage == "documents":
-        return read_documents(load_settings(), args.folder)
-    if args.stage == "scans":
-        return read_scans(load_settings(), args.folder)
-    if args.stage == "images":
-        return read_images(load_settings())
-    if args.stage == "audio":
-        return read_audio(load_settings())
-    if args.stage == "video":
-        return read_video(load_settings())
-    if args.stage == "reread":
-        return reread(load_settings())
-    if args.stage == "clean":
-        return clean(load_settings())
-    if args.stage == "market":
-        return show_market(load_settings(), args.country)
-    if args.stage == "archive":
-        return archive(load_settings())
-    if args.stage == "index":
-        return index(load_settings(), fresh=args.fresh)
-    return collect(load_settings())
+    if args.collect and args.stage != "all":
+        run.error("--collect only goes with run all.")
+    if args.stage == "all":
+        return run_all(load_settings(), sites=args.collect)
+    return run_stage(
+        args.stage, load_settings(), folder=args.folder, country=args.country, fresh=args.fresh
+    )
+
+
+def run_stage(
+    name: str,
+    values: dict[str, str],
+    *,
+    folder: str | None = None,
+    country: str | None = None,
+    fresh: bool = False,
+) -> int:
+    """One stage by its name."""
+    if name == "scrape":
+        return scrape(values)
+    if name == "documents":
+        return read_documents(values, folder)
+    if name == "scans":
+        return read_scans(values, folder)
+    if name == "images":
+        return read_images(values)
+    if name == "audio":
+        return read_audio(values)
+    if name == "video":
+        return read_video(values)
+    if name == "reread":
+        return reread(values)
+    if name == "clean":
+        return clean(values)
+    if name == "market":
+        return show_market(values, country)
+    if name == "archive":
+        return archive(values)
+    if name == "index":
+        return index(values, fresh=fresh)
+    return collect(values)
+
+
+def run_all(values: dict[str, str], *, sites: bool) -> int:
+    """`run all`. sites is True with --collect."""
+    chain = RunAll(
+        (*SITES, *LOCAL) if sites else LOCAL,
+        lambda name: run_stage(name, values) == 0,
+        lambda: all_ready(values, sites=sites),
+        out=functools.partial(print, flush=True),
+    )
+    return 0 if chain.run() else 1
+
+
+def all_ready(values: dict[str, str], *, sites: bool) -> bool:
+    """Whether every stage of run all can start. Each missing thing gets its line.
+
+    No site is called. Edge and robots.txt are checked when the crawl starts.
+    """
+    needed = [
+        "MONGO_APP_PASSWORD",
+        "MYSQL_APP_PASSWORD",
+        "ARCHIVE_ACCESS_KEY",
+        "ARCHIVE_SECRET_KEY",
+    ]
+    if sites:
+        needed = ["ADZUNA_APP_ID", "ADZUNA_APP_KEY", "ADZUNA_MONTHLY_CALLS", *needed]
+    empty = {name for name in needed if not values.get(name, "").strip()}
+    problems = [empty_line(name) for name in needed if name in empty]
+    limit = None
+    if sites and "ADZUNA_MONTHLY_CALLS" not in empty:
+        try:
+            limit = monthly_call_limit(values)
+        except BadSetting as problem:
+            problems.append(str(problem))
+    problems += missing_files(values, project_folder() or Path.cwd())
+    for line in problems:
+        print(line, file=sys.stderr)
+
+    ready = not problems
+    if "MONGO_APP_PASSWORD" not in empty:
+        store = open_store(mongo_settings(values))
+        ready = ready and store is not None
+        if store is not None and limit is not None:
+            # The client isn't used. Counting the calls needs none.
+            full = Collector(store, None, limit).no_room()
+            if full is not None:
+                print(full, file=sys.stderr)
+                ready = False
+    if "MYSQL_APP_PASSWORD" not in empty:
+        tables = open_tables(mysql_settings(values))
+        if tables is None:
+            ready = False
+        else:
+            tables.connection.close()
+    if not empty & {"ARCHIVE_ACCESS_KEY", "ARCHIVE_SECRET_KEY"}:
+        ready = open_archive(archive_settings(values)) is not None and ready
+    return ready
+
+
+def missing_files(values: dict[str, str], project: Path) -> list[str]:
+    """A line for each file, folder or program that a stage of run all would miss."""
+    entries = read_manifest(project / MANIFEST)
+    scans = project / SAMPLE_SCANS
+    problems = [
+        documents_problem(project / SAMPLE_DOCUMENTS, SAMPLE_DOCUMENTS.as_posix()),
+        scans_problem(scans, SAMPLE_SCANS.as_posix()),
+    ]
+    try:
+        problems.append(tesseract_problem(values, tesseract_command(values)))
+    except MissingSetting as problem:
+        problems.append(str(problem))
+    if scans.is_dir():
+        readable = [path for path in scans.iterdir() if path.suffix.lower() in ocr.KINDS]
+        problems.append(missing_packs(project / TESSDATA, packs_of(readable)))
+    for kind, line in (
+        ("image", missing_photos),
+        ("audio", missing_audio),
+        ("video", missing_films),
+    ):
+        folder = FOLDERS[kind]
+        names = [entry.name for entry in entries if entry.kind == kind]
+        missing = sorted(name for name in names if not (project / folder / name).is_file())
+        problems.append(line(missing, folder.as_posix()) if missing else None)
+    model, path, shown = whisper_model(entries, project)
+    problems.append(model_problem(path, model, shown))
+    problems.append(files_problem(project / FOLDERS["search"], model_entries(entries)))
+    return [problem for problem in problems if problem is not None]
+
+
+def whisper_model(entries: list[Entry], project: Path) -> tuple[Entry, Path, str]:
+    """The whisper.cpp model's entry, its file and the file's name in the project."""
+    model = next(entry for entry in entries if entry.kind == "model")
+    folder = FOLDERS["model"]
+    return model, project / folder / model.name, f"{folder.as_posix()}/{model.name}"
 
 
 def collect(values: dict[str, str]) -> int:
@@ -225,11 +348,7 @@ def read_scans(values: dict[str, str], folder: str | None) -> int:
         path, shown = Path(folder), folder
 
     def ready(packs: set[str]) -> str | None:
-        if not ocr.tesseract_answers(command):
-            if values.get("TESSERACT_CMD", "").strip():
-                return f"Tesseract didn't answer at {command}. Check TESSERACT_CMD in .env."
-            return "Tesseract wasn't found. Put it on PATH or set TESSERACT_CMD in .env."
-        return missing_packs(tessdata, packs)
+        return tesseract_problem(values, command) or missing_packs(tessdata, packs)
 
     store = open_store(mongo)
     if store is None:
@@ -266,9 +385,7 @@ def read_audio(values: dict[str, str]) -> int:
         return 1
     project = project_folder() or Path.cwd()
     entries = read_manifest(project / MANIFEST)
-    model = next(entry for entry in entries if entry.kind == "model")
-    model_path = project / FOLDERS["model"] / model.name
-    shown_model = f"{FOLDERS['model'].as_posix()}/{model.name}"
+    model, model_path, shown_model = whisper_model(entries, project)
     store = open_store(mongo)
     if store is None:
         return 1
@@ -297,9 +414,7 @@ def read_video(values: dict[str, str]) -> int:
         return 1
     project = project_folder() or Path.cwd()
     entries = read_manifest(project / MANIFEST)
-    model = next(entry for entry in entries if entry.kind == "model")
-    model_path = project / FOLDERS["model"] / model.name
-    shown_model = f"{FOLDERS['model'].as_posix()}/{model.name}"
+    model, model_path, shown_model = whisper_model(entries, project)
     store = open_store(mongo)
     if store is None:
         return 1
@@ -380,6 +495,15 @@ def archive(values: dict[str, str]) -> int:
     if place is None:
         return 1
     return 0 if Archiver(store, place, out=functools.partial(print, flush=True)).run() else 1
+
+
+def tesseract_problem(values: dict[str, str], command: str) -> str | None:
+    """The words when Tesseract doesn't answer. None when it does."""
+    if ocr.tesseract_answers(command):
+        return None
+    if values.get("TESSERACT_CMD", "").strip():
+        return f"Tesseract didn't answer at {command}. Check TESSERACT_CMD in .env."
+    return "Tesseract wasn't found. Put it on PATH or set TESSERACT_CMD in .env."
 
 
 def missing_packs(tessdata: Path, packs: set[str]) -> str | None:
