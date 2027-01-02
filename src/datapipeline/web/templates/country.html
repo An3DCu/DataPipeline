@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% macro bars(rows) %}
+<ul class="bars">
+{% for row in rows %}
+  <li><span>{{ row.name }}</span><svg height="30" role="img" aria-label="{{ row.amount }}"><rect y="7" width="{{ row.width }}%" height="16" rx="3"/><text x="{{ row.width }}%" dx="9" y="21">{{ row.amount }}</text></svg></li>
+{% endfor %}
+</ul>
+{% endmacro %}
+{% block title %}{{ name }} at DataPipeline{% endblock %}
+{% block head %}<script src="/static/page.js" defer></script>{% endblock %}
+{% block main %}
+<p><a href="/market">All countries</a></p>
+<h1>{{ name[0] | upper }}{{ name[1:] }}</h1>
+<p class="soft">{{ newest }} newest ads and {{ every }} in all.</p>
+<h2 class="part">Pay a year in {{ currency }}</h2>
+{% if pay %}
+<p class="soft">The line covers the middle half of the ads. The dot is the middle one. Pay is hidden under 10 such ads or when one company has over half of them.</p>
+<ul class="pay">
+{% for row in pay.rows %}
+  <li tabindex="0" data-lower="{{ row.lower }}" data-middle="{{ row.middle }}" data-upper="{{ row.upper }}" data-paid="{{ row.paid }}">
+    <span>{{ row.name }}</span>
+    <svg height="34" aria-hidden="true">{% for tick in pay.ticks %}<line x1="{{ tick.at }}%" x2="{{ tick.at }}%" y2="34"/>{% endfor %}<rect x="{{ row.start }}%" y="12" width="{{ row.width }}%" height="10" rx="5"/><circle cx="{{ row.dot }}%" cy="17" r="7"/></svg>
+  </li>
+{% endfor %}
+  <li class="scale" aria-hidden="true"><span></span><svg height="24">{% for tick in pay.ticks %}<text x="{{ tick.at }}%" y="17"{% if loop.first %} class="first"{% elif loop.last %} class="final"{% endif %}>{{ tick.label }}</text>{% endfor %}</svg></li>
+</ul>
+{% if pay.hidden %}
+<p class="small soft note">The pay is hidden in these categories.</p>
+<ul class="hidden-ones small soft">{% for name in pay.hidden %}<li>{{ name }}</li>{% endfor %}</ul>
+{% endif %}
+<details>
+  <summary>The pay as a table</summary>
+  <div class="wide">
+  <table>
+    <tr><th scope="col">Category</th><th scope="col">Paid</th><th scope="col">Lower quarter</th><th scope="col">Middle</th><th scope="col">Upper quarter</th></tr>
+    {% for row in pay.rows %}
+    <tr><th scope="row">{{ row.name }}</th><td>{{ "{:,}".format(row.paid) }}</td><td>{{ row.lower }}</td><td><strong>{{ row.middle }}</strong></td><td>{{ row.upper }}</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+</details>
+{% else %}
+<p class="soft">Pay is hidden in every category. It shows from 10 ads that state both ends.</p>
+{% endif %}
+{% if skills %}
+<h2 class="part">Top skills</h2>
+<p class="soft">Ads that name the skill. Older ones count.</p>
+{{ bars(skills) }}
+{% endif %}
+{% if on_adzuna %}
+<h2 class="part">Ads on Adzuna</h2>
+<p class="soft">Adzuna's own total for each category in the sweep that newest counts.</p>
+{{ bars(on_adzuna) }}
+{% endif %}
+{% endblock %}

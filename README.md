@@ -425,14 +425,22 @@ Most hits are in the language of the search. An English search can also find a G
 
 No output is shown here. The hits are mostly Adzuna's ads.
 
-#### The API
+#### The page
 
 ```powershell
 uv run datapipeline serve
 uv run datapipeline serve --port 8010
 ```
 
-`serve` gives the search, the market numbers and the ads as JSON. It listens on 127.0.0.1 and uses port 8000 without `--port`. It needs MongoDB, MySQL and the search model. Ctrl+C stops it. Run `run clean` and `run index` before it. Until then the answers say what's missing. An index from before this version has to be built once more.
+`serve` starts my page at [http://127.0.0.1:8000](http://127.0.0.1:8000). `--port` picks another port. It needs MongoDB, MySQL and the search model. Ctrl+C stops it. Run `run clean` and `run index` before it. Until then the page says what's missing. An index from before this version has to be built once more.
+
+- The search shows the ads, films and photos that fit best.
+- The market shows the pay, the skills and Adzuna's own totals for each country.
+- Each ad has a page with its trail. The trail is drawn as a line from the raw files to the clean ad.
+
+Each Adzuna ad carries the label that Adzuna's terms ask for. Each pay estimate is marked with Adzuna Jobsworth. My made-up samples are marked too. The pages load nothing from another site. They follow the computer's light or dark setting.
+
+The same data is there as JSON.
 
 | Address | What it gives |
 |---|---|
@@ -444,6 +452,8 @@ uv run datapipeline serve --port 8010
 | `/openapi.json` | A description of these addresses |
 
 An ad's trail lists its copies. Each copy has its steps and every time it was seen. Each of those times names the raw file and its hash. The file has the name that `run archive` gives it. The name shows even when that stage hasn't run.
+
+An ad from a job page without a JobPosting block says that its text was read. What `run reread` changed or added is there too.
 
 The id of a merged ad leads to the ad it went into. The id of a dropped ad says why it was dropped.
 
@@ -487,8 +497,11 @@ The first runs the unit tests on hand-built data and the samples. The second run
 - The search model is intfloat's [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small). It's under MIT.
 - The search vectors sit in [Chroma](https://github.com/chroma-core/chroma). It's under Apache-2.0.
 - ONNX Runtime runs the search model. It's under MIT.
-- [FastAPI](https://github.com/fastapi/fastapi) serves the API. It's under MIT.
+- [FastAPI](https://github.com/fastapi/fastapi) serves the page and the API. It's under MIT.
 - FastAPI is built on Starlette. uvicorn runs it. Both are under BSD-3-Clause.
+- [Jinja2](https://github.com/pallets/jinja) fills the pages. It's under the BSD license.
+- The pages use [Overpass](https://github.com/RedHatOfficial/Overpass) by the Overpass Project Authors.
+- Overpass is under the SIL Open Font License 1.1 ([Overpass-OFL.txt](src/datapipeline/web/static/Overpass-OFL.txt)).
 - The code sets `ORT_DISABLE_TELEMETRY` before ONNX Runtime loads. Its privacy page says that this turns its telemetry off.
 - PyAV's wheel bundles FFmpeg with the GPL codecs libx264 and libx265.
 - FFmpeg can load an NVIDIA driver's files when they're already installed. No NVIDIA file comes with the packages.

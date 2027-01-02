@@ -131,6 +131,7 @@ class AdReader:
                     "merged_by": merged_by,
                     "steps": [],
                     "seen": [],
+                    "rereads": [],
                 }
                 order[raw_id] = (
                     not kept,
@@ -143,19 +144,26 @@ class AdReader:
                 names = ("rule", "field", "before", "after", "from_id")
                 copies[raw_id]["steps"].append(dict(zip(names, step, strict=True)))
         for raw in self.store.ads.find({"_id": {"$in": list(copies)}}, {"source": 1, "trail": 1}):
-            copies[raw["_id"]]["seen"] = self._seen(raw)
+            copies[raw["_id"]] |= self._looks(raw)
         return [copies[raw_id] for raw_id in sorted(copies, key=order.__getitem__)]
 
-    def _seen(self, raw: dict[str, Any]) -> list[dict[str, Any]]:
-        sightings = raw["trail"]["sightings"]
-        names = names_of(self.store, raw["source"], {one["raw_page"] for one in sightings})
-        return [
-            {
+    def _looks(self, raw: dict[str, Any]) -> dict[str, Any]:
+        """Every time a raw ad was seen and every time its stored page was read again."""
+        sightings, rereads = raw["trail"]["sightings"], raw["trail"].get("rereads", [])
+        pages = {one["raw_page"] for one in (*sightings, *rereads)}
+        names = names_of(self.store, raw["source"], pages)
+
+        def look(one: dict[str, Any]) -> dict[str, Any]:
+            return {
                 "run": one["run"],
                 "at": plain(one["at"]),
                 "file": names.get(one["raw_page"]),
-                "sha256": one["page_sha256"],
-                "changed": changes(one["changed"]),
+                "changed": changes(one.get("changed", {})),
+                "read_from": one.get("read_from"),
+                "estimated": one.get("estimated", []),
             }
-            for one in sightings
-        ]
+
+        return {
+            "seen": [look(one) | {"sha256": one["page_sha256"]} for one in sightings],
+            "rereads": [look(one) | {"added": one.get("added", False)} for one in rereads],
+        }

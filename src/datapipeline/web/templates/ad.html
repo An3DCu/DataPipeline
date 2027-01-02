@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "ad_parts.html" as parts %}
+{% block title %}{{ ad.title }} at DataPipeline{% endblock %}
+{% block find %}{% include "find.html" %}{% endblock %}
+{% block main %}
+<h1>{{ ad.title }}</h1>
+<p class="lead">{{ ad.where }}</p>
+<p class="lead">{{ parts.pay(ad) }}</p>
+<div class="source">{{ parts.source(ad) }}</div>
+{% if ad.text %}<p class="text">{{ ad.text }}</p>{% endif %}
+<p class="soft">{{ facts | join(" ") }}</p>
+<h2 class="part">How this ad came to be</h2>
+<p class="soft">{{ summary }}</p>
+<ol class="trail">
+{% for one in stations %}
+  <li class="{{ one.kind }}{% if one.branch in ("starts", "passes") %} branch {{ one.branch }}{% if loop.nextitem and loop.nextitem.branch == "ends" %} last{% endif %}{% endif %}">
+    {% if one.branch == "ends" %}<svg class="bend" width="50" height="36" viewBox="0 0 50 36" aria-hidden="true"><path d="M38.5 0C38.5 20 22 18 4.5 29"/></svg>{% endif %}
+    <span class="stop"></span>
+    <h3>{{ one.title }}</h3>
+    {% if one.lines %}<p>{{ one.lines | join(" ") }}</p>{% endif %}
+    {% for note in one.notes %}<p class="small soft">{{ note }}</p>{% endfor %}
+  </li>
+{% endfor %}
+</ol>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}The market at DataPipeline{% endblock %}
+{% block main %}
+<h1>The market in eight countries</h1>
+<p class="soft">Newest counts the ads that the last full sweep or crawl saw.</p>
+<div class="wide">
+<table>
+  <tr><th scope="col">Country</th><th scope="col">Newest</th><th scope="col">All</th><th scope="col">Paid</th><th scope="col">Lower quarter</th><th scope="col">Middle</th><th scope="col">Upper quarter</th><th scope="col"><span class="unseen">Currency</span></th></tr>
+  {% for one in countries %}
+  <tr><th scope="row"><a href="{{ one.address }}">{{ one.name }}</a></th><td>{{ one.newest }}</td><td>{{ one.all }}</td><td>{{ one.paid }}</td><td>{{ one.lower }}</td><td><strong>{{ one.middle }}</strong></td><td>{{ one.upper }}</td><td>{{ one.currency }}</td></tr>
+  {% endfor %}
+</table>
+</div>
+<p class="small soft note">Pay is a year's pay from all ads that state both ends. Estimates don't count. A sweep takes {{ it_pages }} pages of IT jobs and {{ pages }} of each other category. Pay per country leans on IT.
+{% if no_country == 1 %}1 ad names no single country. It isn't in the table.{% elif no_country %}{{ "{:,}".format(no_country) }} ads name no single country. They aren't in the table.{% endif %}</p>
+{% if grid %}
+<h2 class="part">Skills in the ads</h2>
+<p class="soft">Ads per 1,000 that name the skill. A dash means under 5 ads.</p>
+<div class="wide">
+<table class="grid">
+  <tr><th scope="col"><span class="unseen">Skill</span></th>{% for name in short %}<th scope="col">{{ name }}</th>{% endfor %}</tr>
+  {% for row in grid %}
+  <tr><th scope="row">{{ row.name }}</th>{% for cell in row.cells %}<td class="h{{ cell.shade }}">{{ cell.text }}</td>{% endfor %}</tr>
+  {% endfor %}
+</table>
+</div>
+{% endif %}
+{% endblock %}

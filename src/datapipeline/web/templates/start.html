@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block find %}{% include "find.html" %}{% endblock %}
+{% block main %}
+{% if line %}
+<p class="lead">{{ line }}</p>
+{% else %}
+<h1>Search {{ newest }} job ads from eight countries.</h1>
+<p class="lead">Try <a href="/?words=nurse">nurse</a> or <a href="/?words=Koch">Koch</a> or <a href="/?words=d%C3%A9veloppeur">développeur</a>.</p>
+{% endif %}
+{% endblock %}

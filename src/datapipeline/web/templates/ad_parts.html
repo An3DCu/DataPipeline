@@ -1,0 +1,17 @@
+{% macro pay(ad) -%}
+<strong>{{ ad.pay }}</strong>{% if ad.last_seen and not ad.estimate %}.{% endif %}
+{%- if ad.estimate %}
+<span class="estimate">
+  <a href="https://www.adzuna.co.uk/jobs/salary-predictor.html" title="Salary estimate powered by Adzuna Jobsworth" aria-label="About Adzuna Jobsworth"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><path d="M6 13 9 9l2.5 2 3-4.5"/></svg></a>
+  <a href="https://www.adzuna.co.uk/jobs/salary-predictor.html" title="Salary estimate powered by Adzuna Jobsworth">Adzuna Jobsworth</a>
+</span>
+{%- endif %}
+{%- if ad.last_seen %} <span>Last seen on {{ ad.last_seen }}.</span>{% endif %}
+{%- endmacro %}
+
+{% macro source(ad) -%}
+{% if ad.label %}<a class="adzuna" href="{{ ad.label }}">Adzuna</a>{% endif %}
+{% if ad.sample %}<span class="sample">Made-up sample</span>
+{% elif not ad.link %}<span>{{ ad.source }}</span>{% endif %}
+{% if ad.link %}<a class="small" href="{{ ad.link }}">Open at {{ ad.source }}</a>{% endif %}
+{%- endmacro %}
