@@ -11,7 +11,7 @@ import shutil
 import sqlite3
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -24,15 +24,19 @@ AD, FILM, PHOTO = "ad", "film", "photo"
 EF_SEARCH = 1000
 BATCH = 5000
 WORD = re.compile(r"[\w+#]+")
+# An index with another number was built by an older version. Number 1 kept no ids.
+LAYOUT = 2
 
 
 @dataclass(frozen=True)
 class Item:
     """One entry of the index. `text` is what the model reads.
 
-    `spoken` holds what the keywords search next to the title. A search never shows it.
+    `spoken` holds what the keywords search next to the title. A search never shows it. `id`
+    names the clean ad. For a film or a photo it names the file's record in the raw store.
     """
 
+    id: str = field(kw_only=True)
     kind: str
     title: str
     spoken: str
@@ -54,9 +58,10 @@ class Stamp:
     clean_ads: str
     media: str
     model: str
+    layout: int = 1
 
 
-SHOWN = [field.name for field in fields(Item) if field.name not in ("spoken", "text")]
+SHOWN = [one.name for one in fields(Item) if one.name not in ("spoken", "text")]
 
 
 def _chroma(folder: Path) -> Any:
@@ -74,13 +79,16 @@ def _group(kind: str) -> str:
 class Index:
     """An index that's open for searching. An entry's number is its place among the items."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, *, one_thread: bool = True) -> None:
+        """Without `one_thread` the caller makes sure that only one thread uses it at a time."""
         self._client = _chroma(folder / "vectors")
         self._groups = {
             name: self._client.get_collection(name, embedding_function=None)
             for name in ("ads", "media")
         }
-        self._db = sqlite3.connect(f"file:{folder / 'keywords.db'}?mode=ro", uri=True)
+        self._db = sqlite3.connect(
+            f"file:{folder / 'keywords.db'}?mode=ro", uri=True, check_same_thread=one_thread
+        )
 
     def close(self) -> None:
         self._client.close()

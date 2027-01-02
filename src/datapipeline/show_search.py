@@ -19,14 +19,18 @@ SOURCES = {
     ocr.SOURCE: "Scan",
 }
 FIRST = "Run datapipeline run index first."
+NO_INDEX = f"There is no search index yet. {FIRST}"
+OLD_ADS = f"The search index is older than the clean ads. {FIRST}"
 
 
 def stamp_problem(built: Stamp, now: Stamp) -> str | None:
     """The words when the index doesn't fit the stores any more."""
+    if built.layout != now.layout:
+        return f"The search index was built by an older version. {FIRST}"
     if built.model != now.model:
         return f"The search index was built with another model. {FIRST}"
     if built.clean_ads != now.clean_ads:
-        return f"The search index is older than the clean ads. {FIRST}"
+        return OLD_ADS
     if built.media != now.media:
         return f"The search index is older than the films and photos. {FIRST}"
     return None
@@ -75,7 +79,7 @@ class Search:
             return False
         current = self.folder.current()
         if current is None:
-            self.out(f"There is no search index yet. {FIRST}")
+            self.out(NO_INDEX)
             return False
         folder, built = current
         problem = stamp_problem(built, stamp_of(self.store, self.clean, self.model_name))

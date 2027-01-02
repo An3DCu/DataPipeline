@@ -1,10 +1,13 @@
 """run index and search with stand-ins for MongoDB and the model. The index itself is on disk."""
 
+import json
+
 import pytest
 
 from datapipeline import build_index
 from datapipeline.build_index import Indexer
-from datapipeline.search.index import IndexFolder
+from datapipeline.search.find import find
+from datapipeline.search.index import Index, IndexFolder
 from datapipeline.search.vectors import Vectors
 from datapipeline.show_search import Search
 from test_search_index import Words
@@ -20,7 +23,8 @@ def ad(number, title, newest="r0002", **fields):
 
 class Store:
     def __init__(self):
-        self.films = [{"_id": "f1", "title": "Office Courtesy", "text": "Pflege", "start": 200.9}]
+        part = {"_id": "f1", "file": "film 1", "title": "Office Courtesy"}
+        self.films = [part | {"text": "Pflege", "start": 200.9}]
         self.pictures = [{"_id": "p1", "manifest": {"title": "Pflege in the 1940s"}}]
 
     def run_days(self):
@@ -268,7 +272,8 @@ def test_a_search_without_words_or_index(setup):
 
 def test_an_index_that_no_longer_fits_stops_the_search(setup):
     setup.index()
-    setup.store.films.append({"_id": "f2", "title": "Two", "text": "Koch", "start": 0.0})
+    part = {"_id": "f2", "file": "film 2", "title": "Two", "text": "Koch", "start": 0.0}
+    setup.store.films.append(part)
     first = "Run datapipeline run index first."
     line = f"The search index is older than the films and photos. {first}"
     assert setup.search("Koch") == (False, [line])
@@ -278,3 +283,25 @@ def test_an_index_that_no_longer_fits_stops_the_search(setup):
     setup.model.name = "another"
     line = f"The search index was built with another model. {first}"
     assert setup.search("Koch") == (False, [line])
+
+
+def test_the_index_keeps_the_ids(setup):
+    setup.index()
+    index = Index(setup.folder.current()[0])
+    found = find(index, setup.model, "Pflege", older=True)
+    index.close()
+    assert sorted(one["id"] for one in found.ads) == ["adzuna:10", "adzuna:2", "adzuna:9"]
+    # A film's id names its file. All its parts share it.
+    assert {one["kind"]: one["id"] for one in found.media} == {"film": "film 1", "photo": "p1"}
+
+
+def test_an_index_from_before_the_ids_stops_the_search(setup):
+    setup.index()
+    pointer = setup.folder.root / "current.json"
+    written = json.loads(pointer.read_text(encoding="utf-8"))
+    del written["stamp"]["layout"]
+    pointer.write_text(json.dumps(written), encoding="utf-8")
+    line = "The search index was built by an older version. Run datapipeline run index first."
+    assert setup.search("Koch") == (False, [line])
+    assert setup.index()[0]
+    assert setup.search("Koch")[0]

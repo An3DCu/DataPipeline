@@ -12,7 +12,7 @@ from datapipeline.analytics.clean_ads import CleanAds
 from datapipeline.clean.merge import by_id
 from datapipeline.collect import plural
 from datapipeline.raw.mongo import RawStore
-from datapipeline.search.index import AD, FILM, PHOTO, IndexFolder, Item, Stamp
+from datapipeline.search.index import AD, FILM, LAYOUT, PHOTO, IndexFolder, Item, Stamp
 from datapipeline.search.vectors import AlreadyBuilding, Vectors
 
 # A line shows the progress after this many texts. The finished ones are kept then too.
@@ -29,6 +29,7 @@ class Embedder(Protocol):
 def ad_item(ad: dict[str, Any], days: dict[str, str]) -> Item:
     snippet = ad["snippet"] or ""
     return Item(
+        id=ad["_id"],
         kind=AD,
         title=ad["title"],
         spoken=snippet,
@@ -44,12 +45,13 @@ def ad_item(ad: dict[str, Any], days: dict[str, str]) -> Item:
 
 
 def film_item(part: dict[str, Any]) -> Item:
-    return Item(FILM, part["title"], part["text"], part["text"], start=part["start"])
+    film = str(part["file"])
+    return Item(FILM, part["title"], part["text"], part["text"], id=film, start=part["start"])
 
 
 def photo_item(photo: dict[str, Any]) -> Item:
     title = photo["manifest"]["title"]
-    return Item(PHOTO, title, "", title)
+    return Item(PHOTO, title, "", title, id=str(photo["_id"]))
 
 
 def media_stamp(store: RawStore) -> str:
@@ -59,7 +61,7 @@ def media_stamp(store: RawStore) -> str:
 
 
 def stamp_of(store: RawStore, clean: CleanAds, model: str) -> Stamp:
-    return Stamp(clean.stamp(), media_stamp(store), model)
+    return Stamp(clean.stamp(), media_stamp(store), model, LAYOUT)
 
 
 class Indexer:

@@ -38,15 +38,16 @@ class Words:
 def job(title, snippet="", **fields):
     known = {"company": "Nordlicht Klinik", "place": "Hamburg", "country": "de"}
     known |= {"source": "adzuna", "url": "https://example.org/1", "last_seen": "2020-01-01"}
+    known |= {"id": "adzuna:1"}
     return Item(AD, title, snippet, f"{title} {snippet}", **known | fields)
 
 
 def film(title, spoken, start=0.0):
-    return Item(FILM, title, spoken, spoken, start=start)
+    return Item(FILM, title, spoken, spoken, id="film 1", start=start)
 
 
 def photo(title):
-    return Item(PHOTO, title, "", title)
+    return Item(PHOTO, title, "", title, id="photo 1")
 
 
 @pytest.fixture
@@ -125,6 +126,7 @@ def test_films_and_photos_are_a_group_of_their_own(opened):
 def test_an_entry_keeps_what_a_search_shows_and_no_text(opened, tmp_path):
     index = opened(job("Koch", "Ein geheimer Satz", place=None, url=None))
     assert index.entry(0) == {
+        "id": "adzuna:1",
         "kind": "ad",
         "title": "Koch",
         "newest": 1,

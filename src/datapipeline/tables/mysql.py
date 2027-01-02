@@ -17,6 +17,8 @@ from datapipeline.tables.schema import TABLES
 NEW = "_new"
 OLD = "_old"
 BATCH = 1000
+# PyMySQL's codes for a server that can't be reached or drops the login.
+NO_ANSWER = (2003, 2013)
 # Where the clean ad's id stands in a row of ad_copies.
 AD_ID = 1
 
@@ -93,6 +95,34 @@ class CleanTables:
                     self._drop(cursor, OLD)
                 with contextlib.suppress(KeyboardInterrupt):
                     self._release(cursor, lock)
+
+    def _read(self, query: str, value: str) -> tuple[tuple, ...]:
+        with self.connection.cursor() as cursor:
+            cursor.execute(query, (value,))
+            return cursor.fetchall()
+
+    def ad_of(self, raw_id: str) -> str | None:
+        """The clean ad that a raw ad went into."""
+        query = f"SELECT ad_id FROM {self._name('ad_copies')} WHERE raw_id = %s"  # noqa: S608
+        return next((ad_id for (ad_id,) in self._read(query, raw_id)), None)
+
+    def reason_of(self, raw_id: str) -> str | None:
+        """Why a raw ad was dropped."""
+        query = f"SELECT reason FROM {self._name('dropped_ads')} WHERE raw_id = %s"  # noqa: S608
+        return next((reason for (reason,) in self._read(query, raw_id)), None)
+
+    def copies_of(self, ad_id: str) -> tuple[tuple, ...]:
+        """A clean ad's copies with their steps. A copy without a step gives one row.
+
+        One statement reads both tables. A rebuild can't swap them in between.
+        """
+        query = (
+            "SELECT c.raw_id, c.source, c.first_run, c.posted_at, c.kept, c.merged_by, "  # noqa: S608
+            "s.rule, s.field, s.before_value, s.after_value, s.from_id "
+            f"FROM {self._name('ad_copies')} c LEFT JOIN {self._name('ad_steps')} s "
+            "ON s.raw_id = c.raw_id WHERE c.ad_id = %s ORDER BY c.raw_id, s.step"
+        )
+        return self._read(query, ad_id)
 
     def _new_rows(self, cursor) -> NewRows:
         cursor.execute(f"TABLE {self._name('ads', NEW)}")

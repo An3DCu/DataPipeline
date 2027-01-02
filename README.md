@@ -425,6 +425,30 @@ Most hits are in the language of the search. An English search can also find a G
 
 No output is shown here. The hits are mostly Adzuna's ads.
 
+#### The API
+
+```powershell
+uv run datapipeline serve
+uv run datapipeline serve --port 8010
+```
+
+`serve` gives the search, the market numbers and the ads as JSON. It listens on 127.0.0.1 and uses port 8000 without `--port`. It needs MongoDB, MySQL and the search model. Ctrl+C stops it. Run `run clean` and `run index` before it. Until then the answers say what's missing. An index from before this version has to be built once more.
+
+| Address | What it gives |
+|---|---|
+| `/api/search?words=nurse` | The ads, films and photos that fit best |
+| `/api/search?words=nurse&older=true` | The same with the older ads |
+| `/api/market` | The market numbers of every country |
+| `/api/market/de` | One country's numbers per category |
+| `/api/ads/<id>` | One ad with its trail |
+| `/openapi.json` | A description of these addresses |
+
+An ad's trail lists its copies. Each copy has its steps and every time it was seen. Each of those times names the raw file and its hash. The file has the name that `run archive` gives it. The name shows even when that stage hasn't run.
+
+The id of a merged ad leads to the ad it went into. The id of a dropped ad says why it was dropped.
+
+A new search index is used without a restart. The server only answers to 127.0.0.1 and localhost. The terminal shows errors but no requests.
+
 ### Tests
 
 ```powershell
@@ -463,6 +487,8 @@ The first runs the unit tests on hand-built data and the samples. The second run
 - The search model is intfloat's [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small). It's under MIT.
 - The search vectors sit in [Chroma](https://github.com/chroma-core/chroma). It's under Apache-2.0.
 - ONNX Runtime runs the search model. It's under MIT.
+- [FastAPI](https://github.com/fastapi/fastapi) serves the API. It's under MIT.
+- FastAPI is built on Starlette. uvicorn runs it. Both are under BSD-3-Clause.
 - The code sets `ORT_DISABLE_TELEMETRY` before ONNX Runtime loads. Its privacy page says that this turns its telemetry off.
 - PyAV's wheel bundles FFmpeg with the GPL codecs libx264 and libx265.
 - FFmpeg can load an NVIDIA driver's files when they're already installed. No NVIDIA file comes with the packages.
