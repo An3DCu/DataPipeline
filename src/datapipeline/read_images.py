@@ -15,7 +15,7 @@ from datapipeline.collect import plural
 from datapipeline.media import Entry
 from datapipeline.raw.mongo import RawStore
 from datapipeline.read_documents import MAX_FILE_MB
-from datapipeline.runs import COMPLETE
+from datapipeline.runs import COMPLETE, PARTIAL
 from datapipeline.sources import images
 from datapipeline.sources.images import KIND_NAMES, SOURCE
 
@@ -140,10 +140,19 @@ class ImageReader:
 
         rows: list[Row] = []
         named = Named()
-        for path in photos:
-            row = self._read(run_id, path, named)
-            if row is not None:
-                rows.append(row)
+        current = ""
+        try:
+            for path in photos:
+                current = path.name
+                row = self._read(run_id, path, named)
+                if row is not None:
+                    rows.append(row)
+        except KeyboardInterrupt:
+            self.store.finish_run(run_id, PARTIAL, self.now(), {"file": current})
+            self.out(f"The batch is partial. It stopped at {current}.")
+            self.out("It was stopped by hand.")
+            self.out("The next run images reads the photos it didn't finish.")
+            return PARTIAL
 
         for line in table_lines(rows):
             self.out(line)

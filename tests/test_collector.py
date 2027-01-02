@@ -249,3 +249,21 @@ def test_the_key_never_reaches_mongodb_or_the_output(store):
     for collection in (store.runs, store.pages, store.ads, store.calls):
         for document in collection.find({}, {"_id": False}):
             assert KEY not in json.dumps(document, default=str)
+
+
+def test_the_room_is_known_before_a_sweep(store):
+    plan = [page("it-jobs", n) for n in (1, 2, 3)]
+    assert collector(store, None, plan, limit=3)[0].no_room() is None
+    assert collector(store, None, plan, limit=2)[0].no_room() == (
+        "This sweep needs 3 calls. The month has 2 left. Nothing was called."
+    )
+    assert store.runs.count_documents({}) == 0
+
+    # A sweep that stopped only needs its last two pages.
+    client = FakeAdzuna(ok(ads(50)), KeyboardInterrupt())
+    assert collector(store, client, plan, limit=3)[0].run() == PARTIAL
+    used = store.calls_used(NOW)
+    assert collector(store, None, plan, limit=used + 2)[0].no_room() is None
+    assert collector(store, None, plan, limit=used + 1)[0].no_room() == (
+        "This sweep needs 2 calls. The month has 1 left. Nothing was called."
+    )

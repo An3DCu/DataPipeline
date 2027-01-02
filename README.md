@@ -59,6 +59,33 @@ docker compose up -d --wait
 
 Both databases and the archive listen on 127.0.0.1 only. Each source has a stage of its own.
 
+#### Every stage
+
+```powershell
+uv run datapipeline run all
+uv run datapipeline run all --collect
+```
+
+`run all` runs documents, scans, images, audio, video, archive, reread, clean, index and market in that order. It calls no site. It needs no Adzuna account.
+
+`--collect` puts `run collect` and `run scrape` in front. A new sweep plans 496 Adzuna calls. A sweep that stopped early is finished first.
+
+The settings, the stores, Tesseract, the files and the models are checked before the first stage. Each missing thing gets a line. No stage runs until all of them are there. Edge and robots.txt are only checked when the crawl starts.
+
+The run ends when a stage fails or when you press Ctrl+C. The stages before it keep their results. The last lines name the stage and how to go on. Following them never starts a second sweep.
+
+With the samples and the fetched files the first run took 17 minutes in an empty store. Audio and video took most of it. They skip files that they know already. The second run took 11 seconds.
+
+A run that loses MySQL in the middle ends like this:
+
+```text
+[8 of 10] run clean
+MySQL isn't answering on 127.0.0.1:3307. Start it with docker compose up -d.
+
+run all stopped at clean. The 7 stages before it are done.
+Run datapipeline run all again to go on.
+```
+
 #### Adzuna
 
 ```powershell

@@ -161,6 +161,11 @@ class BadSetting(Exception):
     """A setting holds a value the pipeline can't use."""
 
 
+def empty_line(name: str) -> str:
+    """The words for a setting without a value."""
+    return f"{name} is empty. Copy .env.example to .env and fill it in."
+
+
 @dataclass(frozen=True)
 class AdzunaKeys:
     app_id: str
@@ -175,7 +180,7 @@ def adzuna_keys(values: dict[str, str]) -> AdzunaKeys:
     """The account's id and key. An empty one stops the run before any call."""
     for name in ("ADZUNA_APP_ID", "ADZUNA_APP_KEY"):
         if not values.get(name, "").strip():
-            raise MissingSetting(f"{name} is empty. Copy .env.example to .env and fill it in.")
+            raise MissingSetting(empty_line(name))
     return AdzunaKeys(values["ADZUNA_APP_ID"].strip(), values["ADZUNA_APP_KEY"].strip())
 
 
@@ -183,9 +188,7 @@ def monthly_call_limit(values: dict[str, str]) -> int:
     """How many Adzuna calls the account allows in a month."""
     raw = values.get("ADZUNA_MONTHLY_CALLS", "").strip()
     if not raw:
-        raise MissingSetting(
-            "ADZUNA_MONTHLY_CALLS is empty. Copy .env.example to .env and fill it in."
-        )
+        raise MissingSetting(empty_line("ADZUNA_MONTHLY_CALLS"))
     if not raw.isascii() or not raw.isdigit() or int(raw) < 1:
         raise BadSetting("ADZUNA_MONTHLY_CALLS must be a whole number above 0.")
     return int(raw)
@@ -210,9 +213,7 @@ class MongoSettings:
 def mongo_settings(values: dict[str, str]) -> MongoSettings:
     password = values.get("MONGO_APP_PASSWORD", "")
     if not password:
-        raise MissingSetting(
-            "MONGO_APP_PASSWORD is empty. Copy .env.example to .env and fill it in."
-        )
+        raise MissingSetting(empty_line("MONGO_APP_PASSWORD"))
     return MongoSettings(
         host="127.0.0.1",
         port=int(values.get("MONGO_PORT") or 27018),
@@ -241,9 +242,7 @@ class MySQLSettings:
 def mysql_settings(values: dict[str, str]) -> MySQLSettings:
     password = values.get("MYSQL_APP_PASSWORD", "")
     if not password:
-        raise MissingSetting(
-            "MYSQL_APP_PASSWORD is empty. Copy .env.example to .env and fill it in."
-        )
+        raise MissingSetting(empty_line("MYSQL_APP_PASSWORD"))
     return MySQLSettings(
         host="127.0.0.1",
         port=int(values.get("MYSQL_PORT") or 3307),
@@ -268,7 +267,7 @@ class ArchiveSettings:
 def archive_settings(values: dict[str, str]) -> ArchiveSettings:
     for name in ("ARCHIVE_ACCESS_KEY", "ARCHIVE_SECRET_KEY"):
         if not values.get(name):
-            raise MissingSetting(f"{name} is empty. Copy .env.example to .env and fill it in.")
+            raise MissingSetting(empty_line(name))
     return ArchiveSettings(
         host="127.0.0.1",
         port=int(values.get("ARCHIVE_PORT") or 7071),

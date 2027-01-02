@@ -12,8 +12,10 @@ from pathlib import Path
 import openpyxl
 import pytest
 
+from conftest import no_ctrl_c_gets_out
 from datapipeline.read_documents import DocumentReader
-from datapipeline.runs import COMPLETE
+from datapipeline.runs import COMPLETE, PARTIAL
+from datapipeline.sources import documents
 
 pytestmark = pytest.mark.stores
 
@@ -134,3 +136,33 @@ def test_a_file_over_the_limit_is_named_and_the_run_finishes(store, tmp_path, mo
     ]
     assert store.files.count_documents({}) == 1
     assert store.runs.find_one({"_id": "r0001"})["state"] == COMPLETE
+
+
+def test_ctrl_c_saves_a_partial_run(store, monkeypatch):
+    read = documents.read
+
+    def stop_at_the_workbook(kind, body):
+        if kind == "xlsx":
+            raise KeyboardInterrupt
+        return read(kind, body)
+
+    monkeypatch.setattr(documents, "read", stop_at_the_workbook)
+    machine, lines = reader(store, SAMPLES)
+    with no_ctrl_c_gets_out():
+        assert machine.run() == PARTIAL
+    assert lines == [
+        "Reading run r0001: 4 documents in samples/documents.",
+        "",
+        "The batch is partial. It stopped at open-roles.xlsx.",
+        "It was stopped by hand.",
+        "The next run documents reads every file again.",
+    ]
+    run = store.runs.find_one({"_id": "r0001"})
+    assert (run["state"], run["stopped_at"]) == (PARTIAL, {"file": "open-roles.xlsx"})
+    # The brochure's three ads and the PDF's one were stored before the stop.
+    assert store.ads.count_documents({}) == 4
+
+    monkeypatch.undo()
+    machine, lines = reader(store, SAMPLES)
+    assert machine.run() == COMPLETE
+    assert lines[7] == "all                                   15     11           4"
